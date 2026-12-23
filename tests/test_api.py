@@ -285,7 +285,6 @@ def test_api_and_audit_secrets_must_be_distinct(tmp_path) -> None:
     assert response.status_code == 503
     assert health.status_code == 503
 
-
 def test_evidence_metadata_records_are_append_only(client: TestClient) -> None:
     case = create_case(client)
     evidence = client.post(f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()).json()
