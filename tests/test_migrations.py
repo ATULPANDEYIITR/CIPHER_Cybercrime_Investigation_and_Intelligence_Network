@@ -14,7 +14,9 @@ CASE_ID = "legacy-case-001"
 EVIDENCE_ID = "legacy-evidence-001"
 
 
-def create_v1_database(path: Path, *, tamper_event: bool = False) -> None:
+def create_v1_database(
+    path: Path, *, tamper_event: bool = False, tamper_initial_custodian: bool = False
+) -> None:
     """Create the original v1 layout and one correctly signed collection event."""
     connection = sqlite3.connect(path)
     connection.executescript(
@@ -119,6 +121,11 @@ def create_v1_database(path: Path, *, tamper_event: bool = False) -> None:
             "UPDATE custody_events SET note = 'modified after signing' WHERE event_id = ?",
             (event["event_id"],),
         )
+    if tamper_initial_custodian:
+        connection.execute(
+            "UPDATE evidence SET initial_custodian = 'Tampered Unit' WHERE id = ?",
+            (EVIDENCE_ID,),
+        )
     connection.execute("PRAGMA user_version = 1")
     connection.commit()
     connection.close()
@@ -170,3 +177,19 @@ def test_v1_migration_requires_original_audit_key(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="AUDIT_HMAC_KEY"):
         Database(str(path), "short-key").initialize()
+
+
+
+def test_v1_migration_refuses_collection_metadata_mismatch(tmp_path: Path) -> None:
+    path = tmp_path / "legacy-metadata-mismatch.db"
+    create_v1_database(path, tamper_initial_custodian=True)
+
+    with pytest.raises(IntegrityFailure, match="does not match evidence metadata"):
+        Database(str(path), AUDIT_KEY).initialize()
+
+    connection = sqlite3.connect(path)
+    try:
+        schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        connection.close()
+    assert schema_version == 1

@@ -195,6 +195,15 @@ class Database:
                     raise IntegrityFailure(
                         f"Legacy custody history for evidence {evidence_record['id']} is invalid"
                     )
+                initial_event = dict(rows[0])
+                if (
+                    initial_event["actor"] != evidence_record["submitted_by"]
+                    or initial_event["to_custodian"] != evidence_record["initial_custodian"]
+                    or initial_event["occurred_at"] != evidence_record["acquired_at"]
+                ):
+                    raise IntegrityFailure(
+                        f"Legacy collection event does not match evidence metadata for {evidence_record['id']}"
+                    )
 
                 fingerprint = evidence_record_fingerprint(evidence_record)
                 previous_hash: str | None = None
