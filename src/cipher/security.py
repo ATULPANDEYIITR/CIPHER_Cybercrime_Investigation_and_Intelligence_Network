@@ -1,4 +1,4 @@
-"""Authentication and tamper-evident custody event hashing."""
+"""Authentication, immutable evidence fingerprints, and custody event hashing."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import Header, HTTPException, status
 
-EVENT_HASH_FIELDS = (
+LEGACY_EVENT_HASH_FIELDS = (
     "event_id",
     "evidence_id",
     "sequence_no",
@@ -22,6 +22,20 @@ EVENT_HASH_FIELDS = (
     "occurred_at",
     "previous_hash",
 )
+EVIDENCE_FINGERPRINT_FIELDS = (
+    "id",
+    "case_id",
+    "reference",
+    "description",
+    "submitted_by",
+    "initial_custodian",
+    "acquired_at",
+    "sha256_digest",
+    "size_bytes",
+    "media_type",
+    "created_at",
+)
+EVENT_HASH_FIELDS = (*LEGACY_EVENT_HASH_FIELDS, "evidence_fingerprint")
 
 
 def require_api_key(api_token: str, audit_hmac_key: str) -> Callable[..., None]:
@@ -58,9 +72,7 @@ def require_api_key(api_token: str, audit_hmac_key: str) -> Callable[..., None]:
     return dependency
 
 
-def canonical_event(event: dict[str, Any]) -> bytes:
-    """Serialize only the defined immutable custody fields deterministically."""
-    payload = {field: event[field] for field in EVENT_HASH_FIELDS}
+def _canonical_json(payload: dict[str, Any]) -> bytes:
     return json.dumps(
         payload,
         ensure_ascii=False,
@@ -69,6 +81,24 @@ def canonical_event(event: dict[str, Any]) -> bytes:
     ).encode("utf-8")
 
 
+def evidence_record_fingerprint(record: dict[str, Any]) -> str:
+    """Return a stable SHA-256 fingerprint for immutable evidence metadata."""
+    payload = {field: record[field] for field in EVIDENCE_FINGERPRINT_FIELDS}
+    return hashlib.sha256(_canonical_json(payload)).hexdigest()
+
+
+def canonical_event(event: dict[str, Any]) -> bytes:
+    """Serialize the current immutable custody event fields deterministically."""
+    payload = {field: event[field] for field in EVENT_HASH_FIELDS}
+    return _canonical_json(payload)
+
+
 def custody_event_hash(event: dict[str, Any], key: str) -> str:
-    """Create an HMAC-SHA256 digest for one custody event."""
+    """Create an HMAC-SHA256 digest for a v2 custody event."""
     return hmac.new(key.encode("utf-8"), canonical_event(event), hashlib.sha256).hexdigest()
+
+
+def legacy_custody_event_hash(event: dict[str, Any], key: str) -> str:
+    """Verify v1 events during the one-time database migration."""
+    payload = {field: event[field] for field in LEGACY_EVENT_HASH_FIELDS}
+    return hmac.new(key.encode("utf-8"), _canonical_json(payload), hashlib.sha256).hexdigest()

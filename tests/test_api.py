@@ -284,3 +284,57 @@ def test_api_and_audit_secrets_must_be_distinct(tmp_path) -> None:
         health = test_client.get("/healthz")
     assert response.status_code == 503
     assert health.status_code == 503
+
+
+
+def test_evidence_metadata_records_are_append_only(client: TestClient) -> None:
+    case = create_case(client)
+    evidence = client.post(
+        f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()
+    ).json()
+    connection = client.app.state.database.connect()
+    try:
+        try:
+            connection.execute(
+                "UPDATE evidence SET sha256_digest = ? WHERE id = ?",
+                ("b" * 64, evidence["id"]),
+            )
+        except sqlite3.IntegrityError as exc:
+            assert "immutable" in str(exc)
+        else:
+            raise AssertionError("Evidence metadata update unexpectedly succeeded")
+    finally:
+        connection.close()
+
+
+def test_tampered_evidence_metadata_invalidates_chain_and_blocks_transfer(
+    client: TestClient,
+) -> None:
+    case = create_case(client)
+    evidence = client.post(
+        f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()
+    ).json()
+    connection = client.app.state.database.connect()
+    try:
+        connection.execute("DROP TRIGGER evidence_no_update")
+        connection.execute(
+            "UPDATE evidence SET sha256_digest = ? WHERE id = ?",
+            ("b" * 64, evidence["id"]),
+        )
+    finally:
+        connection.close()
+
+    chain = client.get(f"/api/v1/evidence/{evidence['id']}/custody-chain")
+    assert chain.status_code == 200
+    assert chain.json()["chain_valid"] is False
+    assert chain.json()["current_custodian"] is None
+
+    blocked_transfer = client.post(
+        f"/api/v1/evidence/{evidence['id']}/custody-transfers",
+        json={
+            "from_custodian": "Evidence Unit",
+            "to_custodian": "Forensic Lab",
+            "actor": "Investigator A",
+        },
+    )
+    assert blocked_transfer.status_code == 409

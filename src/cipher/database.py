@@ -12,9 +12,14 @@ from typing import Any
 from uuid import uuid4
 
 from .errors import Conflict, IntegrityFailure, NotFound
-from .security import EVENT_HASH_FIELDS, custody_event_hash
+from .security import (
+    EVENT_HASH_FIELDS,
+    custody_event_hash,
+    evidence_record_fingerprint,
+    legacy_custody_event_hash,
+)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS cases (
     id TEXT PRIMARY KEY,
@@ -53,11 +58,22 @@ CREATE TABLE IF NOT EXISTS custody_events (
     note TEXT NOT NULL DEFAULT '',
     occurred_at TEXT NOT NULL,
     previous_hash TEXT,
+    evidence_fingerprint TEXT NOT NULL,
     event_hash TEXT NOT NULL,
     UNIQUE(evidence_id, sequence_no)
 );
 CREATE INDEX IF NOT EXISTS idx_custody_evidence_sequence
     ON custody_events(evidence_id, sequence_no);
+CREATE TRIGGER IF NOT EXISTS evidence_no_update
+BEFORE UPDATE ON evidence
+BEGIN
+    SELECT RAISE(ABORT, 'evidence records are immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS evidence_no_delete
+BEFORE DELETE ON evidence
+BEGIN
+    SELECT RAISE(ABORT, 'evidence records are immutable');
+END;
 CREATE TRIGGER IF NOT EXISTS custody_events_no_update
 BEFORE UPDATE ON custody_events
 BEGIN
@@ -68,7 +84,7 @@ BEFORE DELETE ON custody_events
 BEGIN
     SELECT RAISE(ABORT, 'custody events are append-only');
 END;
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 """
 
 
@@ -108,10 +124,137 @@ class Database:
                 raise RuntimeError(
                     f"Database schema version {version} is newer than supported {SCHEMA_VERSION}"
                 )
-            connection.executescript(SCHEMA)
+            if version == 1:
+                self._migrate_v1_to_v2(connection)
+            else:
+                connection.executescript(SCHEMA)
             database_path.chmod(0o600)
         finally:
             connection.close()
+
+
+    def _verify_legacy_event_rows(self, rows: list[sqlite3.Row]) -> bool:
+        """Verify a v1 chain before upgrading its event hashes."""
+        previous_hash: str | None = None
+        current_custodian: str | None = None
+        for expected_sequence, row in enumerate(rows, start=1):
+            event = dict(row)
+            expected_hash = legacy_custody_event_hash(event, self.audit_hmac_key)
+            if (
+                event["sequence_no"] != expected_sequence
+                or event["previous_hash"] != previous_hash
+                or not hmac.compare_digest(event["event_hash"], expected_hash)
+            ):
+                return False
+            if expected_sequence == 1:
+                if (
+                    event["action"] != "COLLECTED"
+                    or event["from_custodian"] is not None
+                    or not event["to_custodian"]
+                ):
+                    return False
+            elif (
+                event["action"] != "TRANSFERRED"
+                or event["from_custodian"] != current_custodian
+                or event["to_custodian"] == current_custodian
+            ):
+                return False
+            current_custodian = event["to_custodian"]
+            previous_hash = event["event_hash"]
+        return bool(rows)
+
+    def _migrate_v1_to_v2(self, connection: sqlite3.Connection) -> None:
+        """Bind each evidence record to its custody chain without repairing bad v1 history.
+
+        Existing v1 metadata is fingerprinted as it exists at migration time. This
+        cannot prove that metadata was unchanged before the upgrade.
+        """
+        if len(self.audit_hmac_key.encode("utf-8")) < 32:
+            raise RuntimeError(
+                "A valid CIPHER_AUDIT_HMAC_KEY is required to migrate custody history"
+            )
+
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            orphan_count = connection.execute(
+                """SELECT COUNT(*) FROM custody_events AS events
+                LEFT JOIN evidence ON evidence.id = events.evidence_id
+                WHERE evidence.id IS NULL"""
+            ).fetchone()[0]
+            if orphan_count:
+                raise IntegrityFailure("Legacy custody history contains orphaned events")
+
+            evidence_rows = connection.execute("SELECT * FROM evidence ORDER BY id").fetchall()
+            migration_updates: list[tuple[str, str | None, str, str]] = []
+            for evidence_row in evidence_rows:
+                evidence_record = dict(evidence_row)
+                rows = connection.execute(
+                    "SELECT * FROM custody_events WHERE evidence_id = ? ORDER BY sequence_no",
+                    (evidence_record["id"],),
+                ).fetchall()
+                if not self._verify_legacy_event_rows(rows):
+                    raise IntegrityFailure(
+                        f"Legacy custody history for evidence {evidence_record['id']} is invalid"
+                    )
+
+                fingerprint = evidence_record_fingerprint(evidence_record)
+                previous_hash: str | None = None
+                for row in rows:
+                    event = dict(row)
+                    event["evidence_fingerprint"] = fingerprint
+                    event["previous_hash"] = previous_hash
+                    event_hash = custody_event_hash(event, self.audit_hmac_key)
+                    migration_updates.append(
+                        (fingerprint, previous_hash, event_hash, event["event_id"])
+                    )
+                    previous_hash = event_hash
+
+            connection.execute(
+                "ALTER TABLE custody_events ADD COLUMN evidence_fingerprint TEXT NOT NULL DEFAULT ''"
+            )
+            connection.execute("DROP TRIGGER IF EXISTS custody_events_no_update")
+            connection.execute("DROP TRIGGER IF EXISTS custody_events_no_delete")
+            for fingerprint, previous_hash, event_hash, event_id in migration_updates:
+                connection.execute(
+                    """UPDATE custody_events
+                    SET evidence_fingerprint = ?, previous_hash = ?, event_hash = ?
+                    WHERE event_id = ?""",
+                    (fingerprint, previous_hash, event_hash, event_id),
+                )
+
+            connection.execute(
+                """CREATE TRIGGER IF NOT EXISTS evidence_no_update
+                BEFORE UPDATE ON evidence
+                BEGIN
+                    SELECT RAISE(ABORT, 'evidence records are immutable');
+                END"""
+            )
+            connection.execute(
+                """CREATE TRIGGER IF NOT EXISTS evidence_no_delete
+                BEFORE DELETE ON evidence
+                BEGIN
+                    SELECT RAISE(ABORT, 'evidence records are immutable');
+                END"""
+            )
+            connection.execute(
+                """CREATE TRIGGER IF NOT EXISTS custody_events_no_update
+                BEFORE UPDATE ON custody_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'custody events are append-only');
+                END"""
+            )
+            connection.execute(
+                """CREATE TRIGGER IF NOT EXISTS custody_events_no_delete
+                BEFORE DELETE ON custody_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'custody events are append-only');
+                END"""
+            )
+            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
 
     def ping(self) -> bool:
         connection = self.connect()
@@ -225,6 +368,7 @@ class Database:
         note: str,
         occurred_at: str,
         previous_hash: str | None,
+        evidence_fingerprint: str,
     ) -> dict[str, Any]:
         event = {
             "event_id": str(uuid4()),
@@ -237,6 +381,7 @@ class Database:
             "note": note,
             "occurred_at": occurred_at,
             "previous_hash": previous_hash,
+            "evidence_fingerprint": evidence_fingerprint,
         }
         event["event_hash"] = custody_event_hash(event, self.audit_hmac_key)
         return event
@@ -271,6 +416,11 @@ class Database:
                         now,
                     ),
                 )
+                row = connection.execute(
+                    "SELECT * FROM evidence WHERE id = ?", (evidence_id,)
+                ).fetchone()
+                evidence_record = dict(row)
+                fingerprint = evidence_record_fingerprint(evidence_record)
                 event = self._event_record(
                     evidence_id=evidence_id,
                     sequence_no=1,
@@ -281,12 +431,10 @@ class Database:
                     note="Initial evidence registration",
                     occurred_at=acquired_at,
                     previous_hash=None,
+                    evidence_fingerprint=fingerprint,
                 )
                 self._insert_event(connection, event)
-                row = connection.execute(
-                    "SELECT * FROM evidence WHERE id = ?", (evidence_id,)
-                ).fetchone()
-                return dict(row)
+                return evidence_record
         except sqlite3.IntegrityError as exc:
             raise Conflict("An evidence record with this reference already exists") from exc
 
@@ -300,16 +448,21 @@ class Database:
             values,
         )
 
-    def _verify_event_rows(self, rows: list[sqlite3.Row]) -> tuple[bool, str | None]:
+    def _verify_event_rows(
+        self, rows: list[sqlite3.Row], evidence_record: dict[str, Any]
+    ) -> tuple[bool, str | None]:
         previous_hash: str | None = None
         current_custodian: str | None = None
+        expected_fingerprint = evidence_record_fingerprint(evidence_record)
         for expected_sequence, row in enumerate(rows, start=1):
             event = dict(row)
-            payload = {field: event[field] for field in EVENT_HASH_FIELDS}
-            expected_hash = custody_event_hash(payload, self.audit_hmac_key)
+            expected_hash = custody_event_hash(event, self.audit_hmac_key)
             if (
                 event["sequence_no"] != expected_sequence
                 or event["previous_hash"] != previous_hash
+                or not hmac.compare_digest(
+                    event["evidence_fingerprint"], expected_fingerprint
+                )
                 or not hmac.compare_digest(event["event_hash"], expected_hash)
             ):
                 return False, current_custodian
@@ -317,7 +470,9 @@ class Database:
                 if (
                     event["action"] != "COLLECTED"
                     or event["from_custodian"] is not None
-                    or not event["to_custodian"]
+                    or event["actor"] != evidence_record["submitted_by"]
+                    or event["to_custodian"] != evidence_record["initial_custodian"]
+                    or event["occurred_at"] != evidence_record["acquired_at"]
                 ):
                     return False, current_custodian
             elif (
@@ -334,16 +489,18 @@ class Database:
         occurred_at = _datetime_text(data["occurred_at"]) if data["occurred_at"] else utc_now()
         try:
             with self.transaction() as connection:
-                evidence_exists = connection.execute(
-                    "SELECT 1 FROM evidence WHERE id = ?", (evidence_id,)
+                evidence_row = connection.execute(
+                    "SELECT * FROM evidence WHERE id = ?", (evidence_id,)
                 ).fetchone()
-                if evidence_exists is None:
+                if evidence_row is None:
                     raise NotFound("Evidence record not found")
+                evidence_record = dict(evidence_row)
+                fingerprint = evidence_record_fingerprint(evidence_record)
                 rows = connection.execute(
                     "SELECT * FROM custody_events WHERE evidence_id = ? ORDER BY sequence_no",
                     (evidence_id,),
                 ).fetchall()
-                valid, current_custodian = self._verify_event_rows(rows)
+                valid, current_custodian = self._verify_event_rows(rows, evidence_record)
                 if not valid:
                     raise IntegrityFailure("Custody history failed integrity verification")
                 if data["from_custodian"] != current_custodian:
@@ -362,6 +519,7 @@ class Database:
                     note=data["note"],
                     occurred_at=occurred_at,
                     previous_hash=rows[-1]["event_hash"],
+                    evidence_fingerprint=fingerprint,
                 )
                 self._insert_event(connection, event)
                 return event
@@ -371,16 +529,17 @@ class Database:
     def get_custody_chain(self, evidence_id: str) -> dict[str, Any]:
         connection = self.connect()
         try:
-            evidence_exists = connection.execute(
-                "SELECT 1 FROM evidence WHERE id = ?", (evidence_id,)
+            evidence_row = connection.execute(
+                "SELECT * FROM evidence WHERE id = ?", (evidence_id,)
             ).fetchone()
-            if evidence_exists is None:
+            if evidence_row is None:
                 raise NotFound("Evidence record not found")
+            evidence_record = dict(evidence_row)
             rows = connection.execute(
                 "SELECT * FROM custody_events WHERE evidence_id = ? ORDER BY sequence_no",
                 (evidence_id,),
             ).fetchall()
-            valid, current_custodian = self._verify_event_rows(rows)
+            valid, current_custodian = self._verify_event_rows(rows, evidence_record)
             return {
                 "evidence_id": evidence_id,
                 "chain_valid": valid,
