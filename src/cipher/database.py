@@ -202,7 +202,8 @@ class Database:
                     or initial_event["occurred_at"] != evidence_record["acquired_at"]
                 ):
                     raise IntegrityFailure(
-                        f"Legacy collection event does not match evidence metadata for {evidence_record['id']}"
+                        "Legacy collection event does not match evidence metadata for "
+                        f"{evidence_record['id']}"
                     )
 
                 fingerprint = evidence_record_fingerprint(evidence_record)
@@ -218,7 +219,8 @@ class Database:
                     previous_hash = event_hash
 
             connection.execute(
-                "ALTER TABLE custody_events ADD COLUMN evidence_fingerprint TEXT NOT NULL DEFAULT ''"
+                "ALTER TABLE custody_events ADD COLUMN "
+                "evidence_fingerprint TEXT NOT NULL DEFAULT ''"
             )
             connection.execute("DROP TRIGGER IF EXISTS custody_events_no_update")
             connection.execute("DROP TRIGGER IF EXISTS custody_events_no_delete")

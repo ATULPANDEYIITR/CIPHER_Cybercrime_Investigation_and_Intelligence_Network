@@ -111,8 +111,12 @@ def create_v1_database(
     }
     event_hash = legacy_custody_event_hash(event, AUDIT_KEY)
     fields = [*LEGACY_EVENT_HASH_FIELDS, "event_hash"]
+    insert_sql = (
+        f"INSERT INTO custody_events ({', '.join(fields)}) "
+        f"VALUES ({', '.join('?' for _ in fields)})"
+    )
     connection.execute(
-        f"INSERT INTO custody_events ({', '.join(fields)}) VALUES ({', '.join('?' for _ in fields)})",
+        insert_sql,
         [event[field] for field in LEGACY_EVENT_HASH_FIELDS] + [event_hash],
     )
     if tamper_event:
@@ -177,7 +181,6 @@ def test_v1_migration_requires_original_audit_key(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="AUDIT_HMAC_KEY"):
         Database(str(path), "short-key").initialize()
-
 
 
 def test_v1_migration_refuses_collection_metadata_mismatch(tmp_path: Path) -> None:
