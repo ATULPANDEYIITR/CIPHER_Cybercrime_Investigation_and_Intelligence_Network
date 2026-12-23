@@ -134,9 +134,7 @@ def test_v1_migration_binds_evidence_metadata_and_preserves_valid_chain(tmp_path
     connection = database.connect()
     try:
         schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
-        columns = {
-            row["name"] for row in connection.execute("PRAGMA table_info(custody_events)")
-        }
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(custody_events)")}
     finally:
         connection.close()
 

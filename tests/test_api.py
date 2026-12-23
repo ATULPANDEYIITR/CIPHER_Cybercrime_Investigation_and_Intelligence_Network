@@ -289,9 +289,7 @@ def test_api_and_audit_secrets_must_be_distinct(tmp_path) -> None:
 
 def test_evidence_metadata_records_are_append_only(client: TestClient) -> None:
     case = create_case(client)
-    evidence = client.post(
-        f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()
-    ).json()
+    evidence = client.post(f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()).json()
     connection = client.app.state.database.connect()
     try:
         try:

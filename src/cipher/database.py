@@ -132,7 +132,6 @@ class Database:
         finally:
             connection.close()
 
-
     def _verify_legacy_event_rows(self, rows: list[sqlite3.Row]) -> bool:
         """Verify a v1 chain before upgrading its event hashes."""
         previous_hash: str | None = None
@@ -460,9 +459,7 @@ class Database:
             if (
                 event["sequence_no"] != expected_sequence
                 or event["previous_hash"] != previous_hash
-                or not hmac.compare_digest(
-                    event["evidence_fingerprint"], expected_fingerprint
-                )
+                or not hmac.compare_digest(event["evidence_fingerprint"], expected_fingerprint)
                 or not hmac.compare_digest(event["event_hash"], expected_hash)
             ):
                 return False, current_custodian
