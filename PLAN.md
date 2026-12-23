@@ -20,7 +20,7 @@ CIPHER is a case and evidence-custody metadata service for cybercrime investigat
 - [x] Document setup, configuration, API usage, architecture, deployment, security limits, and troubleshooting.
 - [x] Add a changelog and maintain progress notes.
 - [ ] Perform a fresh clone and README-only verification. Blocked because this runtime cannot resolve `github.com` for Git cloning.
-- [ ] Confirm hosted CI passes. Awaiting GitHub Actions execution after the commits.
+- [x] Confirm hosted CI passes. GitHub Actions run 51228760588 passed formatting, lint, and all 20 tests on Python 3.12, 3.13, and 3.14.
 - [ ] Create the requested backup/release tags. The connected GitHub interface used here has no tag-creation operation; the original commit is preserved on `backup-before-agent` as a branch instead.
 - [ ] Perform a real deployment. No target host, DNS, or deployment credentials were provided/configured.
 

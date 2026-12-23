@@ -8,7 +8,7 @@
 - Baseline commit: `0ba25a7145857cadd4bae88f7bea4215acc5d4d0`.
 - Backup ref: `backup-before-agent` points to the untouched baseline commit. This is a branch, not a tag.
 - The original scaffold contained an initialization-only `main.py`, empty runtime requirements, and a placeholder test.
-- Current published `main` HEAD: `d937890b0b37a87ea2738bf4bf135dd67ccf7a71`.
+- Current published `main` HEAD before this documentation update: `4b330b54fad02484439d3c1e78923c96423f6fd6`.
 
 ## Implemented
 
@@ -37,18 +37,21 @@
 1. `479be314182f06975293a49c6992478ea3b7eea3` - `feat: implement CIPHER case and evidence custody service`.
 2. `cbbd2e09b03a194c217237c48be2eab99c18fbf1` - `ci: add quality checks and hardened container configuration`.
 3. `d937890b0b37a87ea2738bf4bf135dd67ccf7a71` - `docs: document CIPHER operation and security boundaries`.
+4. `c73fb3fb967f32396f95c3c4fd0bf564a2c56627` - `docs: record published commits and verification status`.
+5. `a7b0827b0554d12ab1ede65ec5c4175173145614` - `style: apply Ruff formatting to application and tests`.
+6. `4b330b54fad02484439d3c1e78923c96423f6fd6` - `style: resolve Ruff lint findings`.
 
 ## Hosted CI status
 
-- GitHub Actions workflow `CI` was triggered by the documentation push.
-- Run: [51228168058](https://github.com/ATULPANDEYIITR/CIPHER_Cybercrime_Investigation_and_Intelligence_Network/actions/runs/51228168058).
-- Last observed state: queued; three matrix jobs for Python 3.12, 3.13, and 3.14. Do not treat this as a passing CI result until all jobs complete successfully.
+- GitHub Actions run [51228760588](https://github.com/ATULPANDEYIITR/CIPHER_Cybercrime_Investigation_and_Intelligence_Network/actions/runs/51228760588) completed successfully.
+- Python 3.12, 3.13, and 3.14 each passed dependency installation, Ruff formatting, Ruff lint, and all **20 tests**.
+- The workflow also performed a fresh hosted checkout of commit `4b330b54fad02484439d3c1e78923c96423f6fd6` before installing and testing it.
 
 ## Blockers and limitations
 
 - The container cannot resolve `github.com`, so a fresh `git clone` or Git CLI push is not possible. Changes were published using GitHub's connected Git-object interface and fast-forward-only ref updates.
 - The connected GitHub interface does not expose a tag-creation operation. `backup-before-agent` is a branch, not a tag; no tag has been fabricated.
-- Ruff is not installed locally. Formatting and lint checks are configured in CI but need a successful hosted run.
+- Ruff is not installed in the local container. Hosted Ruff formatting and lint checks passed on all three supported Python versions.
 - Docker/Compose CLI is absent, so an image build and live container run could not be performed here.
 - No deployment host, DNS, or deployment credentials are configured. No live URL or production deployment is claimed.
 - `pip check` reports an unrelated shared-environment conflict: `moviepy 2.2.1` requires `pillow<12`, while the environment contains `pillow 12.3.0`; neither package is a CIPHER dependency.
@@ -56,5 +59,6 @@
 
 ## Remaining actions
 
-1. Inspect the completed GitHub Actions run and correct any failures without weakening tests.
-2. Perform a fresh clone, release tagging, and a real deployment only when the environment provides those capabilities and any required credentials.
+1. Perform a local fresh-clone and README-only verification when a runtime with GitHub network access is available; the hosted workflow did a clean checkout and package/test run but did not replay every README command.
+2. Create backup/release tags when a tag-capable GitHub operation is available.
+3. Deploy only after an approved host, DNS, and deployment credentials are configured.
