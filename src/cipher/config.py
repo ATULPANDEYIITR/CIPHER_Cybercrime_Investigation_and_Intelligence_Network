@@ -20,7 +20,7 @@ class Settings:
     enable_docs: bool = False
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls) -> Settings:
         return cls(
             database_path=os.getenv("CIPHER_DATABASE_PATH", "data/cipher.db"),
             api_token=os.getenv("CIPHER_API_TOKEN", ""),

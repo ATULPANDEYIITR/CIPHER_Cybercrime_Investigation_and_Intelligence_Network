@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
@@ -25,7 +25,7 @@ def evidence_payload(reference: str = "EVIDENCE-001") -> dict[str, object]:
         "description": "Exported log archive from the reporting system",
         "submitted_by": "Investigator A",
         "initial_custodian": "Evidence Unit",
-        "acquired_at": datetime(2026, 12, 22, 10, 30, tzinfo=timezone.utc).isoformat(),
+        "acquired_at": datetime(2026, 12, 22, 10, 30, tzinfo=UTC).isoformat(),
         "sha256_digest": "a" * 64,
         "size_bytes": 4096,
         "media_type": "application/zip",

@@ -10,7 +10,6 @@ from typing import Any
 
 from fastapi import Header, HTTPException, status
 
-
 EVENT_HASH_FIELDS = (
     "event_id",
     "evidence_id",
