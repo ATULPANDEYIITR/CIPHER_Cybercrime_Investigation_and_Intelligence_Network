@@ -3,11 +3,12 @@
 ## Current status
 
 - Repository: `ATULPANDEYIITR/CIPHER_Cybercrime_Investigation_and_Intelligence_Network`.
-- Connected account: `ATULPANDEYIITR`; GitHub reported admin and push permissions.
-- Default branch: `main`, unprotected at baseline.
+- Connected GitHub account: `ATULPANDEYIITR`; GitHub reports admin and push permissions.
+- Default branch: `main`; unprotected at baseline.
 - Baseline commit: `0ba25a7145857cadd4bae88f7bea4215acc5d4d0`.
-- Backup ref: `backup-before-agent` points to the untouched baseline commit.
+- Backup ref: `backup-before-agent` points to the untouched baseline commit. This is a branch, not a tag.
 - The original scaffold contained an initialization-only `main.py`, empty runtime requirements, and a placeholder test.
+- Current published `main` HEAD: `d937890b0b37a87ea2738bf4bf135dd67ccf7a71`.
 
 ## Implemented
 
@@ -25,7 +26,7 @@
 - `PYTHONPATH=src pytest -q`: **20 passed**.
 - `python -m compileall -q src tests`: passed.
 - TOML and YAML parsing for project and CI/container configuration: passed.
-- Editable installation with `pip install --no-deps --no-build-isolation -e .`: passed.
+- Editable package installation with `pip install --no-deps --no-build-isolation -e .`: passed.
 - `cipher-hash` CLI smoke test: passed and returned a SHA-256 digest for a sample file.
 - Local HTTP smoke test: `/healthz` returned `200`; an unauthenticated API request returned `401`.
 - `git diff --check`: passed in the local review workspace.
@@ -33,22 +34,27 @@
 
 ## Published commits
 
-- Core service: `479be314182f06975293a49c6992478ea3b7eea3` (`feat: implement CIPHER case and evidence custody service`).
-- CI and container operations: `cbbd2e09b03a194c217237c48be2eab99c18fbf1` (`ci: add quality checks and hardened container configuration`).
-- Documentation: pending publication.
+1. `479be314182f06975293a49c6992478ea3b7eea3` - `feat: implement CIPHER case and evidence custody service`.
+2. `cbbd2e09b03a194c217237c48be2eab99c18fbf1` - `ci: add quality checks and hardened container configuration`.
+3. `d937890b0b37a87ea2738bf4bf135dd67ccf7a71` - `docs: document CIPHER operation and security boundaries`.
+
+## Hosted CI status
+
+- GitHub Actions workflow `CI` was triggered by the documentation push.
+- Run: [51228168058](https://github.com/ATULPANDEYIITR/CIPHER_Cybercrime_Investigation_and_Intelligence_Network/actions/runs/51228168058).
+- Last observed state: queued; three matrix jobs for Python 3.12, 3.13, and 3.14. Do not treat this as a passing CI result until all jobs complete successfully.
 
 ## Blockers and limitations
 
-- The container cannot resolve `github.com`, so a fresh `git clone` or Git CLI push is not possible. Changes are being published with GitHub's connected Git-object interface and fast-forward ref updates.
-- The connected interface does not expose a tag-creation operation. `backup-before-agent` is a branch, not a tag; no tag has been fabricated.
-- Ruff is not installed locally. Formatting and lint checks are configured in CI but need a hosted run.
+- The container cannot resolve `github.com`, so a fresh `git clone` or Git CLI push is not possible. Changes were published using GitHub's connected Git-object interface and fast-forward-only ref updates.
+- The connected GitHub interface does not expose a tag-creation operation. `backup-before-agent` is a branch, not a tag; no tag has been fabricated.
+- Ruff is not installed locally. Formatting and lint checks are configured in CI but need a successful hosted run.
 - Docker/Compose CLI is absent, so an image build and live container run could not be performed here.
 - No deployment host, DNS, or deployment credentials are configured. No live URL or production deployment is claimed.
 - `pip check` reports an unrelated shared-environment conflict: `moviepy 2.2.1` requires `pillow<12`, while the environment contains `pillow 12.3.0`; neither package is a CIPHER dependency.
-- No institutional identity provider, role model, evidence-storage policy, or forensic compliance requirements were provided. Actor and custodian values are caller-supplied labels; the implementation does not claim certified chain-of-custody or legal admissibility.
+- No institutional identity provider, role model, evidence-storage policy, or forensic compliance requirements were provided. Actor and custodian values are caller-supplied labels; this project does not claim certified chain-of-custody or legal admissibility.
 
-## Next actions
+## Remaining actions
 
-1. Publish documentation and update the progress log with the final documentation commit.
-2. Inspect the remote `main` tree and Actions run status.
-3. Record actual hosted CI results; do not claim success unless the workflow completes successfully.
+1. Inspect the completed GitHub Actions run and correct any failures without weakening tests.
+2. Perform a fresh clone, release tagging, and a real deployment only when the environment provides those capabilities and any required credentials.
