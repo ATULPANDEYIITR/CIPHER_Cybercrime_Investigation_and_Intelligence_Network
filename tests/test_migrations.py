@@ -17,7 +17,7 @@ EVIDENCE_ID = "legacy-evidence-001"
 def create_v1_database(
     path: Path, *, tamper_event: bool = False, tamper_initial_custodian: bool = False
 ) -> None:
-    """Create the original v1 layout and one correctly signed collection event."""
+    """Create the original v1 layout with signed collection and transfer events."""
     connection = sqlite3.connect(path)
     connection.executescript(
         """
@@ -119,6 +119,23 @@ def create_v1_database(
         insert_sql,
         [event[field] for field in LEGACY_EVENT_HASH_FIELDS] + [event_hash],
     )
+    transfer = {
+        "event_id": "legacy-event-002",
+        "evidence_id": EVIDENCE_ID,
+        "sequence_no": 2,
+        "action": "TRANSFERRED",
+        "actor": "Investigator B",
+        "from_custodian": "Evidence Unit",
+        "to_custodian": "Forensic Lab",
+        "note": "Legacy sealed handover",
+        "occurred_at": "2026-12-22T11:30:00Z",
+        "previous_hash": event_hash,
+    }
+    transfer_hash = legacy_custody_event_hash(transfer, AUDIT_KEY)
+    connection.execute(
+        insert_sql,
+        [transfer[field] for field in LEGACY_EVENT_HASH_FIELDS] + [transfer_hash],
+    )
     if tamper_event:
         connection.execute("DROP TRIGGER custody_events_no_update")
         connection.execute(
@@ -153,7 +170,11 @@ def test_v1_migration_binds_evidence_metadata_and_preserves_valid_chain(tmp_path
     assert schema_version == 2
     assert "evidence_fingerprint" in columns
     assert chain["chain_valid"] is True
+    assert chain["current_custodian"] == "Forensic Lab"
+    assert len(chain["events"]) == 2
     assert chain["events"][0]["evidence_fingerprint"]
+    assert chain["events"][1]["evidence_fingerprint"] == chain["events"][0]["evidence_fingerprint"]
+    assert chain["events"][1]["previous_hash"] == chain["events"][0]["event_hash"]
 
 
 def test_v1_migration_refuses_to_resign_invalid_legacy_history(tmp_path: Path) -> None:

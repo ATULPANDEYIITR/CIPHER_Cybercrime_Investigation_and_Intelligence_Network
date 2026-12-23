@@ -131,6 +131,7 @@ def test_register_evidence_and_verify_initial_custody(client: TestClient) -> Non
     assert chain.status_code == 200
     assert chain.json()["chain_valid"] is True
     assert chain.json()["current_custodian"] == "Evidence Unit"
+    assert len(chain.json()["events"][0]["evidence_fingerprint"]) == 64
     assert [event["action"] for event in chain.json()["events"]] == ["COLLECTED"]
 
 
@@ -163,6 +164,7 @@ def test_transfer_requires_current_custodian_and_appends_hash_chain(
     )
     assert valid_transfer.status_code == 201
     assert valid_transfer.json()["sequence_no"] == 2
+    assert len(valid_transfer.json()["evidence_fingerprint"]) == 64
 
     chain = client.get(f"/api/v1/evidence/{evidence_id}/custody-chain").json()
     assert chain["chain_valid"] is True
