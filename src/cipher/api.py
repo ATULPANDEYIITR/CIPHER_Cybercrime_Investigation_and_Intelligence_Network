@@ -45,7 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Case registry and digital-evidence custody metadata API. "
             "Evidence files are not stored."
         ),
-        version="0.2.0",
+        version="0.3.0",
         docs_url="/docs" if runtime.enable_docs else None,
         redoc_url=None,
         openapi_url="/openapi.json" if runtime.enable_docs else None,

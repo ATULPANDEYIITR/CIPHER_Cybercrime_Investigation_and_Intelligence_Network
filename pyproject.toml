@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cipher-investigation-network"
-version = "0.2.0"
+version = "0.3.0"
 description = "Secure cybercrime case and digital-evidence custody metadata service"
 readme = "README.md"
 requires-python = ">=3.12"

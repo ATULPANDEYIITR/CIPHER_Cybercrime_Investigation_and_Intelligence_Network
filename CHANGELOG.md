@@ -2,6 +2,25 @@
 
 All notable project changes are recorded here.
 
+## 0.3.0 - 2026-12-23
+
+### Added
+
+- Evidence metadata fingerprints are included in HMAC-signed custody events and verified on reads and before transfers.
+- Evidence metadata rows are append-only in SQLite, in addition to the custody event log.
+- Automatic schema v1-to-v2 migration verifies legacy event signatures, the collection event, and metadata consistency before upgrading.
+- Migration tests cover valid multi-event custody histories, corrupted legacy event histories, missing audit keys, and collection-metadata mismatches.
+
+### Changed
+
+- Custody transfer and custody-chain responses include the evidence-record fingerprint.
+- The v1-to-v2 migration re-links and re-signs valid legacy events with the evidence fingerprint.
+
+### Security notes
+
+- Invalid legacy custody history is not repaired or silently re-signed during migration.
+- Since v1 event signatures did not cover evidence metadata, migration can only bind the metadata values present at upgrade time; it cannot establish their historical integrity before migration.
+
 ## 0.2.0 - 2026-12-23
 
 ### Added

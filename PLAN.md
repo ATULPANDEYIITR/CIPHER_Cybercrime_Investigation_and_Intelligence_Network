@@ -12,6 +12,8 @@ CIPHER is a case and evidence-custody metadata service for cybercrime investigat
 - [x] Provide a streaming local-file SHA-256 utility.
 - [x] Record initial collection and sequential custodian transfers as append-only events.
 - [x] Link custody events with HMAC-SHA-256 and verify the chain before transfers and on reads.
+- [x] Bind all immutable evidence metadata to the custody HMAC chain and reject post-registration metadata changes.
+- [x] Add a transactional v1-to-v2 migration that verifies legacy custody history and collection metadata before applying the new fingerprints.
 - [x] Require two distinct, sufficiently long secrets and fail closed when configuration is invalid.
 - [x] Add strict input validation, duplicate checks, bounded pagination, and parameterized persistence operations.
 - [x] Add automated API, persistence, authentication, validation, integrity, and hashing tests.
@@ -20,7 +22,7 @@ CIPHER is a case and evidence-custody metadata service for cybercrime investigat
 - [x] Document setup, configuration, API usage, architecture, deployment, security limits, and troubleshooting.
 - [x] Add a changelog and maintain progress notes.
 - [ ] Perform a fresh clone and README-only verification. Blocked because this runtime cannot resolve `github.com` for Git cloning.
-- [x] Confirm hosted CI passes. GitHub Actions run 51228760588 passed formatting, lint, and all 20 tests on Python 3.12, 3.13, and 3.14.
+- [x] Confirm hosted CI passes for schema v2. GitHub Actions run 51232442986 passed formatting, lint, and all 26 tests on Python 3.12, 3.13, and 3.14.
 - [ ] Create the requested backup/release tags. The connected GitHub interface used here has no tag-creation operation; the original commit is preserved on `backup-before-agent` as a branch instead.
 - [ ] Perform a real deployment. No target host, DNS, or deployment credentials were provided/configured.
 

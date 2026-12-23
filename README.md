@@ -8,10 +8,12 @@ CIPHER is an API-first registry for cybercrime investigation cases, digital-evid
 
 - Create, list, retrieve, and update case records.
 - Register evidence metadata against a case, including the file's SHA-256 digest and byte count.
+- Bind a canonical evidence-record fingerprint into every HMAC-signed custody event and detect evidence-metadata changes during chain verification.
 - Hash local files with the streaming `cipher-hash` command without uploading them.
 - Record initial collection and sequential custodian transfers.
 - Link custody events with HMAC-SHA-256 and verify the chain on reads and before transfers.
-- Enforce append-only custody events in SQLite, with transaction-based writes.
+- Enforce append-only evidence metadata and custody events in SQLite, with transaction-based writes.
+- Upgrade existing schema v1 databases to v2 only after validating the legacy custody chain and collection metadata.
 - Require a bearer token for all API routes; missing, short, or reused secrets fail closed.
 - Validate inputs, reject unknown fields, bound pagination, and emit basic security headers.
 - Provide GitHub Actions quality checks and a non-root, read-only Docker deployment profile.
@@ -154,6 +156,16 @@ Stop without deleting persisted data:
 docker compose down
 ```
 
+## Database schema migration
+
+New databases are created with schema v2. Existing schema v1 databases are upgraded automatically when the service starts. The migration verifies the legacy HMAC event chain and checks that the original collection event agrees with the registered submitter, initial custodian, and acquisition timestamp. It does not silently repair or re-sign an invalid history.
+
+**Before upgrading:** stop the old service or use a supported SQLite backup method, keep a recoverable copy of the database, and retain the exact CIPHER_AUDIT_HMAC_KEY that signed the v1 events. The migration refuses to run if that key is missing or too short, if any legacy custody event is invalid, or if collection metadata conflicts with the signed first event. Preserve the original database and investigate any migration failure instead of editing audit rows.
+
+**Historical limitation:** v1 HMAC signatures did not include evidence metadata. During migration, CIPHER fingerprints the metadata as it exists at upgrade time and binds it to the new v2 event chain. This protects metadata from undetected changes after migration, but it cannot prove that the v1 metadata was never altered before the upgrade. Record this limitation in the investigation's migration record.
+
+After a successful upgrade, read each evidence custody chain and confirm chain_valid is true before resuming normal operations.
+
 ## Troubleshooting
 
 - **Health returns `503`:** verify both secrets are set, each is at least 32 bytes, the values differ, and the database path is writable.
@@ -161,10 +173,11 @@ docker compose down
 - **Evidence registration returns `422`:** check the SHA-256 value (64 hexadecimal characters), timezone-aware acquisition timestamp, media type, and required metadata fields.
 - **Transfer returns `409`:** read the custody chain; the supplied `from_custodian` must equal its current custodian and the event timestamp must not precede the previous event.
 - **Custody chain reports invalid:** stop recording transfers, preserve the database and key, and investigate the source of the change. Do not rewrite audit records to force a valid result.
+- **Schema migration fails:** keep the original database unchanged, confirm the original audit HMAC key is configured, and review the reported integrity error. An invalid v1 history blocks startup intentionally.
 - **Cannot connect remotely:** local-only binding is intentional. Configure an approved TLS reverse proxy and network policy rather than changing the service to bind publicly.
 
 ## Security and operational limitations
 
 Case descriptions, evidence references, and custodian names may be sensitive. Use encrypted storage and backups, tested restores, least-privilege access, monitored access logs, and a managed secret store. Protect and back up the HMAC key separately; changing or losing it without a key-version migration will prevent verification of earlier event hashes.
 
-The current service has one shared bearer token, trusts caller-supplied actor and custodian labels, and does not provide identity verification, fine-grained roles, multi-tenant isolation, external immutable audit retention, evidence-file storage, or forensic analysis. SQLite triggers protect against ordinary application updates, not a privileged database administrator. Obtain organization-specific legal, privacy, security, and forensic approval before production use.
+The current service has one shared bearer token, trusts caller-supplied actor and custodian labels, and does not provide identity verification, fine-grained roles, multi-tenant isolation, external immutable audit retention, evidence-file storage, or forensic analysis. SQLite triggers protect against ordinary application updates, not a privileged database administrator. Schema v2 binds evidence metadata to the custody chain, but v1 migration can only fingerprint the metadata present at upgrade time and cannot establish its historical integrity. Obtain organization-specific legal, privacy, security, and forensic approval before production use.
