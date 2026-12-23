@@ -117,9 +117,7 @@ def test_not_found_case_is_404(client: TestClient) -> None:
 
 def test_register_evidence_and_verify_initial_custody(client: TestClient) -> None:
     case = create_case(client)
-    response = client.post(
-        f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()
-    )
+    response = client.post(f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload())
     assert response.status_code == 201
     evidence = response.json()
     assert evidence["sha256_digest"] == "a" * 64
@@ -140,9 +138,7 @@ def test_transfer_requires_current_custodian_and_appends_hash_chain(
     client: TestClient,
 ) -> None:
     case = create_case(client)
-    evidence_response = client.post(
-        f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()
-    )
+    evidence_response = client.post(f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload())
     evidence_id = evidence_response.json()["id"]
 
     invalid_transfer = client.post(
@@ -178,9 +174,7 @@ def test_evidence_validation_requires_timezone_and_sha256(client: TestClient) ->
     case = create_case(client)
     invalid_payload = evidence_payload()
     invalid_payload["sha256_digest"] = "not-a-digest"
-    response = client.post(
-        f"/api/v1/cases/{case['id']}/evidence", json=invalid_payload
-    )
+    response = client.post(f"/api/v1/cases/{case['id']}/evidence", json=invalid_payload)
     assert response.status_code == 422
 
 
@@ -198,9 +192,7 @@ def test_evidence_reference_is_unique(client: TestClient) -> None:
 
 def test_custody_records_are_append_only(client: TestClient) -> None:
     case = create_case(client)
-    evidence = client.post(
-        f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()
-    ).json()
+    evidence = client.post(f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()).json()
     connection = client.app.state.database.connect()
     try:
         try:
@@ -218,9 +210,7 @@ def test_custody_records_are_append_only(client: TestClient) -> None:
 
 def test_transfer_to_same_custodian_is_rejected(client: TestClient) -> None:
     case = create_case(client)
-    evidence = client.post(
-        f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()
-    ).json()
+    evidence = client.post(f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()).json()
     response = client.post(
         f"/api/v1/evidence/{evidence['id']}/custody-transfers",
         json={
@@ -234,9 +224,7 @@ def test_transfer_to_same_custodian_is_rejected(client: TestClient) -> None:
 
 def test_tampered_custody_record_is_detected(client: TestClient) -> None:
     case = create_case(client)
-    evidence = client.post(
-        f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()
-    ).json()
+    evidence = client.post(f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()).json()
     database = client.app.state.database
     connection = database.connect()
     try:
@@ -266,9 +254,7 @@ def test_tampered_custody_record_is_detected(client: TestClient) -> None:
 
 def test_custody_event_time_cannot_move_backwards(client: TestClient) -> None:
     case = create_case(client)
-    evidence = client.post(
-        f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()
-    ).json()
+    evidence = client.post(f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()).json()
     response = client.post(
         f"/api/v1/evidence/{evidence['id']}/custody-transfers",
         json={

@@ -299,9 +299,7 @@ class Database:
             values,
         )
 
-    def _verify_event_rows(
-        self, rows: list[sqlite3.Row]
-    ) -> tuple[bool, str | None]:
+    def _verify_event_rows(self, rows: list[sqlite3.Row]) -> tuple[bool, str | None]:
         previous_hash: str | None = None
         current_custodian: str | None = None
         for expected_sequence, row in enumerate(rows, start=1):
