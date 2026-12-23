@@ -135,6 +135,7 @@ class CustodyEventResponse(StrictModel):
     note: str
     occurred_at: datetime
     previous_hash: str | None
+    evidence_fingerprint: str
     event_hash: str
 
 

@@ -182,7 +182,6 @@ def test_v1_migration_requires_original_audit_key(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="AUDIT_HMAC_KEY"):
         Database(str(path), "short-key").initialize()
 
-
 def test_v1_migration_refuses_collection_metadata_mismatch(tmp_path: Path) -> None:
     path = tmp_path / "legacy-metadata-mismatch.db"
     create_v1_database(path, tamper_initial_custodian=True)
