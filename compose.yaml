@@ -1,0 +1,26 @@
+services:
+  cipher:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cipher-investigation-network:local
+    restart: unless-stopped
+    environment:
+      CIPHER_DATABASE_PATH: /app/data/cipher.db
+      CIPHER_API_TOKEN: ${CIPHER_API_TOKEN:?Set CIPHER_API_TOKEN in .env}
+      CIPHER_AUDIT_HMAC_KEY: ${CIPHER_AUDIT_HMAC_KEY:?Set CIPHER_AUDIT_HMAC_KEY in .env}
+      CIPHER_ENABLE_DOCS: ${CIPHER_ENABLE_DOCS:-false}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - cipher_data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  cipher_data:
