@@ -309,9 +309,7 @@ def test_tampered_evidence_metadata_invalidates_chain_and_blocks_transfer(
     client: TestClient,
 ) -> None:
     case = create_case(client)
-    evidence = client.post(
-        f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()
-    ).json()
+    evidence = client.post(f"/api/v1/cases/{case['id']}/evidence", json=evidence_payload()).json()
     connection = client.app.state.database.connect()
     try:
         connection.execute("DROP TRIGGER evidence_no_update")
