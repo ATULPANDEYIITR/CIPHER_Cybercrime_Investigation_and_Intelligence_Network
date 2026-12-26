@@ -220,7 +220,7 @@ def test_postgres_named_users_rbac_cases_evidence_and_integrity(
     try:
         with pytest.raises(psycopg.Error) as captured:
             connection.execute(
-                "UPDATE evidence SET description = ? WHERE reference = ?",
+                "UPDATE evidence SET description = %s WHERE reference = %s",
                 ("tampered outside the API", "CIPHER-PG-EVIDENCE-001"),
             )
         assert captured.value.sqlstate == "55000"
