@@ -263,7 +263,7 @@ class IdentityStore:
                 row = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
                 return self._public_user(row)
         except Exception as exc:
-            if "UNIQUE constraint failed: users.email" in str(exc):
+            if self.database.is_unique_violation(exc):
                 raise Conflict("A user with this email address already exists") from exc
             raise
 
@@ -302,8 +302,9 @@ class IdentityStore:
                 next_role != "ADMIN" or not next_active
             ):
                 active_admins = connection.execute(
-                    "SELECT COUNT(*) FROM users WHERE role = 'ADMIN' AND is_active = 1"
-                ).fetchone()[0]
+                    "SELECT COUNT(*) AS count FROM users "
+                    "WHERE role = 'ADMIN' AND is_active = 1"
+                ).fetchone()["count"]
                 if active_admins <= 1:
                     raise Conflict("The last active administrator cannot be demoted or disabled")
 
@@ -414,9 +415,10 @@ class IdentityStore:
                 (key_hash, cutoff),
             )
             count = connection.execute(
-                "SELECT COUNT(*) FROM login_failures WHERE key_hash = ? AND attempted_at >= ?",
+                "SELECT COUNT(*) AS count FROM login_failures "
+                "WHERE key_hash = ? AND attempted_at >= ?",
                 (key_hash, cutoff),
-            ).fetchone()[0]
+            ).fetchone()["count"]
             return count >= LOGIN_FAILURE_LIMIT
         finally:
             connection.close()
