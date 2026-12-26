@@ -149,7 +149,7 @@ docker compose down
 | \`CIPHER_AUDIT_HMAC_KEY\` | Empty | Required in both modes; minimum 32 bytes and must be protected separately from the database. |
 | \`CIPHER_SESSION_TTL_MINUTES\` | \`720\` | Identity session lifetime, 15-1440 minutes. |
 | \`CIPHER_DATABASE_PATH\` | \`data/cipher.db\` | File-backed SQLite database path when no PostgreSQL DSN is set. |
-| \`CIPHER_DATABASE_URL\` | Empty | Optional \`postgres://{q} or \`postgresql://{q} DSN. When set, it takes precedence over \`CIPHER_DATABASE_PATH\`. |
+| \`CIPHER_DATABASE_URL\` | Empty | Optional \`postgres://\` or \`postgresql://\` DSN. When set, it takes precedence over \`CIPHER_DATABASE_PATH\`. |
 | \`CIPHER_ENABLE_DOCS\` | \`false\` | Enables \`/docs\` and \`/openapi.json\`. |
 | \`CIPHER_HOST\` | \`127.0.0.1\` | Local \`main.py\` bind address. |
 | \`CIPHER_PORT\` | \`8000\` | Local \`main.py\` port. |
@@ -236,13 +236,13 @@ Application audit events are appended inside the same database transaction as th
 
 ## Database migrations
 
-The schema version is v3 for both backends. SQLite stores its version in ${q}PRAGMA user_version${q}; PostgreSQL records it in ${q}cipher_schema_migrations${q}.
+The schema version is v3 for both backends. SQLite stores its version in \`PRAGMA user_version\`; PostgreSQL records it in \`cipher_schema_migrations\`.
 
 - New SQLite and PostgreSQL databases are initialized directly at v3.
 - Existing v2 databases receive additive user, session, application-audit, and login-throttling tables.
 - Existing v1 databases first pass the original v1-to-v2 custody-history and collection-metadata verification, then receive the v2-to-v3 identity schema.
 - Invalid legacy custody history still blocks startup. Never edit an invalid custody record to force migration.
-- PostgreSQL initialization is for a new PostgreSQL database. Setting ${q}CIPHER_DATABASE_URL${q} does not copy records from an existing SQLite database; keep the source file and audit key intact until a separately reviewed migration/import has been completed and verified.
+- PostgreSQL initialization is for a new PostgreSQL database. Setting \`CIPHER_DATABASE_URL\` does not copy records from an existing SQLite database; keep the source file and audit key intact until a separately reviewed migration/import has been completed and verified.
 
 Before upgrading, stop the service or make a supported SQLite backup. Keep the original database and exact \`CIPHER_AUDIT_HMAC_KEY\`. The historical v1 metadata limitation remains: v1 custody signatures did not authenticate evidence metadata, so v2 migration can only fingerprint the metadata as it exists at migration time.
 
