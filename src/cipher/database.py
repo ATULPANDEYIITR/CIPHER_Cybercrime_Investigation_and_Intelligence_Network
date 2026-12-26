@@ -104,7 +104,10 @@ class _PostgresConnection:
         self._connection = connection
 
     def execute(self, statement: str, parameters: Any = ()) -> Any:
-        return self._connection.execute(_qmark_to_format(statement), parameters)
+        query = _qmark_to_format(statement)
+        if parameters:
+            return self._connection.execute(query, parameters)
+        return self._connection.execute(query)
 
     def commit(self) -> None:
         self._connection.commit()
