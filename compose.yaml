@@ -7,6 +7,7 @@ services:
     restart: unless-stopped
     environment:
       CIPHER_DATABASE_PATH: /app/data/cipher.db
+      CIPHER_DATABASE_URL: ${CIPHER_DATABASE_URL:-}
       CIPHER_API_TOKEN: ${CIPHER_API_TOKEN:-}
       CIPHER_AUTH_MODE: ${CIPHER_AUTH_MODE:-identity}
       CIPHER_SESSION_TTL_MINUTES: ${CIPHER_SESSION_TTL_MINUTES:-720}
