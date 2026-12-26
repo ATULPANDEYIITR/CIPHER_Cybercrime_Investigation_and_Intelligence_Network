@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cipher}
+      POSTGRES_USER: ${POSTGRES_USER:-cipher}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - cipher_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-p", "5432"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  cipher:
+    environment:
+      CIPHER_DATABASE_URL: ${CIPHER_DATABASE_URL:?Set CIPHER_DATABASE_URL in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  cipher_postgres_data:

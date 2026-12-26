@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cipher-investigation-network"
-version = "0.3.0"
+version = "0.6.0"
 description = "Secure cybercrime case and digital-evidence custody metadata service"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.128.2,<1.0.0",
   "uvicorn[standard]>=0.48.0,<1.0.0",
+  "psycopg[binary]>=3.2,<4.0",
 ]
 
 [project.optional-dependencies]
@@ -22,6 +23,7 @@ dev = [
 
 [project.scripts]
 cipher-hash = "cipher.hashfile:main"
+cipher-admin = "cipher.admin_cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -44,3 +46,6 @@ ignore = ["B008"]
 
 [tool.ruff.format]
 quote-style = "double"
+
+[tool.setuptools.package-data]
+cipher = ["static/*.html", "static/*.js", "static/*.css"]

@@ -1,3 +1,3 @@
-"""CIPHER case and evidence-custody service."""
+"""CIPHER case, evidence-custody, identity, and audit service."""
 
-__version__ = "0.3.0"
+__version__ = "0.6.0"

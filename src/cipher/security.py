@@ -102,3 +102,22 @@ def legacy_custody_event_hash(event: dict[str, Any], key: str) -> str:
     """Verify v1 events during the one-time database migration."""
     payload = {field: event[field] for field in LEGACY_EVENT_HASH_FIELDS}
     return hmac.new(key.encode("utf-8"), _canonical_json(payload), hashlib.sha256).hexdigest()
+
+
+AUDIT_EVENT_HASH_FIELDS = (
+    "sequence_no",
+    "actor_user_id",
+    "actor_label",
+    "action",
+    "resource_type",
+    "resource_id",
+    "details_json",
+    "occurred_at",
+    "previous_hash",
+)
+
+
+def audit_event_hash(event: dict[str, Any], key: str) -> str:
+    """Return an HMAC-SHA256 digest for an application audit event."""
+    payload = {field: event[field] for field in AUDIT_EVENT_HASH_FIELDS}
+    return hmac.new(key.encode("utf-8"), _canonical_json(payload), hashlib.sha256).hexdigest()
