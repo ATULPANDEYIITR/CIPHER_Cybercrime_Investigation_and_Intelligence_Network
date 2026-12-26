@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 from typing import Any
 
 from .database import Database
@@ -58,7 +57,7 @@ def search_cases(
         pattern = _literal_contains(q)
         conditions.append(
             "(reference LIKE ? ESCAPE '!' OR title LIKE ? ESCAPE '!' "
-            "OR incident_type LIKE ? ESCAPE '!' OR summary LIKE ? ESCAPE '!')"
+            "OR incident_type LIKE ? ESCAPE '!' OR summary LIKE '!')"
         )
         parameters.extend([pattern] * 4)
 
@@ -67,8 +66,7 @@ def search_cases(
     connection = database.connect()
     try:
         rows = connection.execute(
-            "SELECT * FROM cases"
-            f"{where_clause} ORDER BY created_at DESC, id LIMIT ? OFFSET ?",
+            f"SELECT * FROM cases{where_clause} ORDER BY created_at DESC, id LIMIT ? OFFSET ?",
             parameters,
         ).fetchall()
         return [dict(row) for row in rows]
@@ -107,9 +105,7 @@ def search_evidence(
     parameters.extend((limit, offset))
     connection = database.connect()
     try:
-        exists = connection.execute(
-            "SELECT 1 FROM cases WHERE id = ?", (case_id,)
-        ).fetchone()
+        exists = connection.execute("SELECT 1 FROM cases WHERE id = ?", (case_id,)).fetchone()
         if exists is None:
             raise NotFound("Case not found")
         rows = connection.execute(

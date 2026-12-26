@@ -149,9 +149,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         offset: Annotated[int, Query(ge=0)] = 0,
         q: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
         reference: Annotated[str | None, Query(min_length=3, max_length=64)] = None,
-        sha256_digest: Annotated[
-            str | None, Query(pattern=r"^[A-Fa-f0-9]{64}$")
-        ] = None,
+        sha256_digest: Annotated[str | None, Query(pattern=r"^[A-Fa-f0-9]{64}$")] = None,
     ):
         return search_evidence(
             database,
