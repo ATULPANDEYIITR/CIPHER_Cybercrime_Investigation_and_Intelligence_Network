@@ -10,8 +10,7 @@ from .errors import NotFound
 
 def initialize_search_indexes(database: Database) -> None:
     """Create additive indexes used by common case and evidence filters."""
-    connection = database.connect()
-    try:
+    with database.transaction() as connection:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_cases_status_created_at "
             "ON cases(status, created_at DESC, id)"
@@ -24,8 +23,6 @@ def initialize_search_indexes(database: Database) -> None:
             "CREATE INDEX IF NOT EXISTS idx_evidence_case_sha256 "
             "ON evidence(case_id, sha256_digest)"
         )
-    finally:
-        connection.close()
 
 
 def _literal_contains(value: str) -> str:
