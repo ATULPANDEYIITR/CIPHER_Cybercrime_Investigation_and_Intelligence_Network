@@ -136,10 +136,26 @@ def append_audit_event(
     resource_id: str | None = None,
     details: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Append one HMAC-linked audit event inside the caller's transaction."""
-    previous = connection.execute(
-        "SELECT sequence_no, event_hash FROM audit_events ORDER BY sequence_no DESC LIMIT 1"
-    ).fetchone()
+    """Append one HMAC-linked audit event inside the caller's transaction.
+
+    Verify the existing chain before extending it. The linear verification cost is
+    deliberate: a compromised/tampered history must not be silently extended.
+    """
+    history = connection.execute(
+        "SELECT * FROM audit_events ORDER BY sequence_no"
+    ).fetchall()
+    prior_hash: str | None = None
+    for expected_sequence, row in enumerate(history, start=1):
+        existing = dict(row)
+        expected_hash = audit_event_hash(existing, audit_hmac_key)
+        if (
+            existing["sequence_no"] != expected_sequence
+            or existing["previous_hash"] != prior_hash
+            or not hmac.compare_digest(existing["event_hash"], expected_hash)
+        ):
+            raise IntegrityFailure("Application audit history failed integrity verification")
+        prior_hash = existing["event_hash"]
+    previous = history[-1] if history else None
     event = {
         "sequence_no": (previous["sequence_no"] + 1) if previous else 1,
         "actor_user_id": actor_user_id,

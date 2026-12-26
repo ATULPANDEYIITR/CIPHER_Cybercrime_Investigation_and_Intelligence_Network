@@ -198,7 +198,7 @@ Browser console / API clients
 
 The browser console is served from the same FastAPI origin. It uses local static assets, browser \`sessionStorage\` for the short-lived bearer token, and a restrictive content security policy. No third-party frontend runtime is required.
 
-Application audit events are appended inside the same SQLite transaction as the corresponding account/case/evidence/custody mutation. Audit reads verify the entire HMAC-linked sequence before returning the requested page. Login-failure throttling stores only an HMAC-derived identifier, not the raw email/source address.
+Application audit events are appended inside the same SQLite transaction as the corresponding account/case/evidence/custody mutation. Both audit reads and new audit appends verify the entire existing HMAC-linked sequence first; a damaged history blocks further audited writes rather than being silently extended. This full-history verification is deliberately conservative and adds work proportional to audit-history size. Login-failure throttling stores only an HMAC-derived identifier, not the raw email/source address.
 
 ## Database migrations
 

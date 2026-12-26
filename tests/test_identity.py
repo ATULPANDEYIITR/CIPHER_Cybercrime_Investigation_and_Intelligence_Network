@@ -265,6 +265,15 @@ def test_audit_events_are_verified_and_tampering_is_reported(identity_client) ->
 
     assert client.get("/api/v1/audit-events").status_code == 409
 
+    rejected_write = client.post(
+        "/api/v1/cases",
+        json=case_payload("CIPHER-AUDIT-BLOCKED"),
+    )
+    assert rejected_write.status_code == 409
+    cases = client.get("/api/v1/cases")
+    assert cases.status_code == 200
+    assert all(case["reference"] != "CIPHER-AUDIT-BLOCKED" for case in cases.json())
+
 
 def test_static_console_and_assets_are_served(identity_client) -> None:
     client, _admin = identity_client

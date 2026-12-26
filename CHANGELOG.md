@@ -10,7 +10,7 @@ All notable project changes are recorded here.
 - Role-based API permissions for ADMIN, INVESTIGATOR, REVIEWER, and AUDITOR.
 - Local interactive \`cipher-admin create-user\` provisioning command for the first administrator and subsequent accounts.
 - User administration APIs, last-active-administrator protection, session revocation on account disable/password reset, and database-backed login throttling.
-- Append-only HMAC-linked application audit events for account lifecycle and case/evidence/custody mutations, with verification before audit-trail reads.
+- Append-only HMAC-linked application audit events for account lifecycle and case/evidence/custody mutations, verified before reads and before extending the chain.
 - Responsive same-origin web console for sign-in, case search and creation, evidence registration, custody-chain viewing and transfers, user administration, and audit verification.
 - Restrictive content security policy and packaging rules for shipping web assets within the Python distribution.
 - Schema v3 migration for users, sessions, audit events, and login-failure records.

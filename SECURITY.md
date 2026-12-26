@@ -20,7 +20,7 @@ Use GitHub's private vulnerability reporting feature for this repository when it
 
 ## Audit and custody integrity
 
-- Application mutations and identity lifecycle events append HMAC-linked audit records in the same database transaction as the operation being recorded.
+- Application mutations and identity lifecycle events append HMAC-linked audit records in the same database transaction as the operation being recorded. Every append verifies the existing sequence first and refuses to extend a damaged chain.
 - Custody events and evidence metadata retain their separate HMAC/fingerprint checks.
 - Audit and custody tables have SQLite append-only triggers. These defend against ordinary application updates, not a privileged database administrator, direct file replacement, or a compromised host.
 - Keep an independent audit export/retention copy outside the application database. The in-database HMAC chain is not an external immutable archive.
