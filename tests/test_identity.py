@@ -125,7 +125,7 @@ def test_roles_allow_investigator_writes_but_restrict_reviewer(identity_client) 
     created = client.post("/api/v1/cases", json=case_payload())
     assert created.status_code == 201
     assert created.json()["title"] == "Identity workflow test case"
-    assert client.post(
+    unauthorized = client.post(
         "/api/v1/users",
         json={
             "email": "unauthorized@example.test",
@@ -133,7 +133,8 @@ def test_roles_allow_investigator_writes_but_restrict_reviewer(identity_client) 
             "password": "Unauthorized-Password-2026!",
             "role": "ADMIN",
         },
-    ).status_code == 403
+    )
+    assert unauthorized.status_code == 403
 
     login(client, "reviewer@example.test", "Reviewer-Password-2026!")
     assert client.get("/api/v1/cases").status_code == 200

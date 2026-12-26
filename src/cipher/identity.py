@@ -55,10 +55,7 @@ def hash_password(password: str) -> str:
         dklen=SCRYPT_DKLEN,
         maxmem=64 * 1024 * 1024,
     )
-    return (
-        "scrypt$" + str(SCRYPT_N) + "$" + str(SCRYPT_R) + "$" + str(SCRYPT_P)
-        + "$" + salt.hex() + "$" + digest.hex()
-    )
+    return f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${salt.hex()}${digest.hex()}"
 
 
 def verify_password(password: str, encoded: str) -> bool:

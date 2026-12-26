@@ -13,7 +13,9 @@ from .identity import IdentityStore
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="cipher-admin", description="CIPHER local user administration")
+    parser = argparse.ArgumentParser(
+        prog="cipher-admin", description="CIPHER local user administration"
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
     create_user = subparsers.add_parser("create-user", help="Create an investigator account")
     create_user.add_argument("--email", required=True)

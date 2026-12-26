@@ -44,7 +44,4 @@ class Settings:
             return False
         if self.auth_mode == "identity":
             return True
-        return (
-            len(self.api_token.encode("utf-8")) >= 32
-            and self.api_token != self.audit_hmac_key
-        )
+        return len(self.api_token.encode("utf-8")) >= 32 and self.api_token != self.audit_hmac_key

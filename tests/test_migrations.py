@@ -219,7 +219,6 @@ def test_v1_migration_refuses_collection_metadata_mismatch(tmp_path: Path) -> No
     assert schema_version == 1
 
 
-
 def test_v2_migration_adds_identity_schema(tmp_path: Path) -> None:
     path = tmp_path / "schema-v2.db"
     connection = sqlite3.connect(path)
