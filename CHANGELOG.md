@@ -2,6 +2,29 @@
 
 All notable project changes are recorded here.
 
+## 0.6.0 - 2026-12-26
+
+### Added
+
+- PostgreSQL persistence for investigation cases, evidence metadata, custody events, named users, sessions, login throttling, and application audit events.
+- PostgreSQL schema bootstrap and version tracking through \`cipher_schema_migrations\`.
+- Transaction-scoped advisory locks to serialize HMAC audit sequence appends across concurrent application workers.
+- PostgreSQL append-only triggers for evidence metadata, custody history, and application audit events.
+- Optional \`CIPHER_DATABASE_URL\` DSN, retaining the existing SQLite \`CIPHER_DATABASE_PATH\` backend.
+- PostgreSQL Docker Compose overlay and an isolated-schema PostgreSQL integration test in CI.
+
+### Changed
+
+- Database health checks and query helpers now support either backend.
+- Unique-constraint handling is driver-independent.
+- Package and API version advanced to 0.6.0.
+
+### Operational notes
+
+- Setting a PostgreSQL DSN initializes a PostgreSQL schema; it does not automatically copy existing SQLite records.
+- PostgreSQL does not replace external immutable audit retention, institutional identity proofing, MFA/SSO, or forensic/legal validation.
+
+
 ## 0.5.0 - 2026-12-26
 
 ### Added
