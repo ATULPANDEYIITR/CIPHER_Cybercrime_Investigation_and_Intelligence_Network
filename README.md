@@ -1,6 +1,6 @@
 # CIPHER: Cybercrime Investigation and Intelligence Network
 
-CIPHER is an API-first cybercrime investigation workspace for case records, evidence metadata, custody transfers, investigator identity, and audit history. Version 0.5.0 includes a responsive same-origin browser console and a multi-user identity mode.
+CIPHER is an API-first cybercrime investigation workspace for case records, evidence metadata, custody transfers, investigator identity, and audit history. Version 0.6.0 includes named-user authentication, role-based authorization, a responsive same-origin browser console, and SQLite or PostgreSQL persistence.
 
 > **Forensic boundary:** CIPHER records evidence metadata and custody events. It does not upload, store, inspect, or analyze evidence files. Its in-database HMAC chains are tamper-evident against ordinary application writes, not a certified forensic chain-of-custody system and not proof of an operator's real-world identity. Complete organizational legal, forensic, privacy, and security approval before using it for real investigations.
 
@@ -15,7 +15,8 @@ CIPHER is an API-first cybercrime investigation workspace for case records, evid
 - User creation, role changes, account disabling, and session revocation.
 - Database-backed login throttling and last-active-administrator protection.
 - HMAC-linked application audit events for account lifecycle and case/evidence/custody mutations.
-- HMAC-SHA-256 custody history, evidence metadata fingerprints, append-only SQLite enforcement, and guarded v1/v2 schema migrations.
+- HMAC-SHA-256 custody history, evidence metadata fingerprints, append-only enforcement in SQLite and PostgreSQL, and guarded SQLite v1/v2 schema migrations.
+- PostgreSQL-backed case, evidence, user, session, custody, and audit records with transactional writes and database-level append-only triggers.
 - Streaming local-file SHA-256 utility. Evidence files are never sent to CIPHER.
 - GitHub Actions quality checks and a non-root, read-only Docker Compose profile.
 
@@ -23,6 +24,7 @@ CIPHER is an API-first cybercrime investigation workspace for case records, evid
 
 - Python 3.12 or later.
 - pip.
+- PostgreSQL 13 or later when using the PostgreSQL backend; SQLite remains available for local single-node use.
 - Docker Engine and the Docker Compose plugin for container deployment.
 
 ## Local installation
@@ -101,6 +103,37 @@ docker compose exec cipher cipher-admin create-user --email admin@example.org --
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Compose binds the service to loopback only, persists SQLite data in a named volume, runs as a non-root user, drops Linux capabilities, enables a read-only container filesystem, and sets a health check. Put an approved TLS reverse proxy and network policy in front of the service before permitting remote access. Do not expose the container port directly to the public internet.
 
+### PostgreSQL deployment
+
+The PostgreSQL overlay starts a separate PostgreSQL service with a persistent volume and waits for the database health check before starting CIPHER. Set a strong password and the PostgreSQL DSN in the project \`.env\` file:
+
+\`\`\`bash
+POSTGRES_DB=cipher
+POSTGRES_USER=cipher
+POSTGRES_PASSWORD=<use-a-long-random-hex-secret>
+CIPHER_DATABASE_URL=postgresql://cipher:<same-secret>@postgres:5432/cipher
+\`\`\`
+
+Use a URL-safe hexadecimal password so it does not need URL encoding. Then start the PostgreSQL deployment:
+
+\`\`\`bash
+docker compose -f compose.yaml -f compose.postgres.yaml up --build -d
+docker compose -f compose.yaml -f compose.postgres.yaml ps
+docker compose -f compose.yaml -f compose.postgres.yaml logs --tail=100 cipher postgres
+docker compose -f compose.yaml -f compose.postgres.yaml exec cipher cipher-admin create-user --email admin@example.org --display-name "CIPHER Administrator" --role ADMIN
+\`\`\`
+
+The application creates the PostgreSQL schema on first startup and tracks it in \`cipher_schema_migrations\`. PostgreSQL uses transaction-scoped advisory locks for globally sequenced audit appends and database triggers that reject updates/deletes to evidence metadata, custody events, and application audit events. The same identity mode, roles, APIs, and browser console work with either backend.
+
+To stop the stack while retaining both database volumes:
+
+\`\`\`bash
+docker compose -f compose.yaml -f compose.postgres.yaml down
+\`\`\`
+
+Do not expose PostgreSQL publicly. Use private networking, TLS for remote database connections, restricted database credentials, encrypted backups, and a tested restore process. The PostgreSQL service is a deployment example, not a managed or high-availability database.
+
+
 Stop without deleting persisted data:
 
 \`\`\`bash
@@ -115,7 +148,8 @@ docker compose down
 | \`CIPHER_API_TOKEN\` | Empty | Required only in token mode; minimum 32 bytes. It grants ADMIN-equivalent API access. |
 | \`CIPHER_AUDIT_HMAC_KEY\` | Empty | Required in both modes; minimum 32 bytes and must be protected separately from the database. |
 | \`CIPHER_SESSION_TTL_MINUTES\` | \`720\` | Identity session lifetime, 15-1440 minutes. |
-| \`CIPHER_DATABASE_PATH\` | \`data/cipher.db\` | File-backed SQLite database path. |
+| \`CIPHER_DATABASE_PATH\` | \`data/cipher.db\` | File-backed SQLite database path when no PostgreSQL DSN is set. |
+| \`CIPHER_DATABASE_URL\` | Empty | Optional \`postgres://{q} or \`postgresql://{q} DSN. When set, it takes precedence over \`CIPHER_DATABASE_PATH\`. |
 | \`CIPHER_ENABLE_DOCS\` | \`false\` | Enables \`/docs\` and \`/openapi.json\`. |
 | \`CIPHER_HOST\` | \`127.0.0.1\` | Local \`main.py\` bind address. |
 | \`CIPHER_PORT\` | \`8000\` | Local \`main.py\` port. |
@@ -189,7 +223,7 @@ Browser console / API clients
        |            |
    Sessions      IdentityStore
        |            |
-       +---- SQLite v3 ----------------------+
+       +---- SQLite v3 / PostgreSQL v3 -----+
        | users, sessions, login failures    |
        | cases, evidence, custody events    |
        | HMAC-linked application audit log  |
@@ -198,16 +232,17 @@ Browser console / API clients
 
 The browser console is served from the same FastAPI origin. It uses local static assets, browser \`sessionStorage\` for the short-lived bearer token, and a restrictive content security policy. No third-party frontend runtime is required.
 
-Application audit events are appended inside the same SQLite transaction as the corresponding account/case/evidence/custody mutation. Both audit reads and new audit appends verify the entire existing HMAC-linked sequence first; a damaged history blocks further audited writes rather than being silently extended. This full-history verification is deliberately conservative and adds work proportional to audit-history size. Login-failure throttling stores only an HMAC-derived identifier, not the raw email/source address.
+Application audit events are appended inside the same database transaction as the corresponding account/case/evidence/custody mutation. Both audit reads and new audit appends verify the entire existing HMAC-linked sequence first; a damaged history blocks further audited writes rather than being silently extended. This full-history verification is deliberately conservative and adds work proportional to audit-history size. Login-failure throttling stores only an HMAC-derived identifier, not the raw email/source address.
 
 ## Database migrations
 
-The current schema version is v3.
+The schema version is v3 for both backends. SQLite stores its version in ${q}PRAGMA user_version${q}; PostgreSQL records it in ${q}cipher_schema_migrations${q}.
 
-- New databases are initialized directly at v3.
+- New SQLite and PostgreSQL databases are initialized directly at v3.
 - Existing v2 databases receive additive user, session, application-audit, and login-throttling tables.
 - Existing v1 databases first pass the original v1-to-v2 custody-history and collection-metadata verification, then receive the v2-to-v3 identity schema.
 - Invalid legacy custody history still blocks startup. Never edit an invalid custody record to force migration.
+- PostgreSQL initialization is for a new PostgreSQL database. Setting ${q}CIPHER_DATABASE_URL${q} does not copy records from an existing SQLite database; keep the source file and audit key intact until a separately reviewed migration/import has been completed and verified.
 
 Before upgrading, stop the service or make a supported SQLite backup. Keep the original database and exact \`CIPHER_AUDIT_HMAC_KEY\`. The historical v1 metadata limitation remains: v1 custody signatures did not authenticate evidence metadata, so v2 migration can only fingerprint the metadata as it exists at migration time.
 
@@ -215,6 +250,7 @@ Before upgrading, stop the service or make a supported SQLite backup. Keep the o
 
 \`\`\`bash
 python -m pip install -e ".[dev]"
+# Set CIPHER_TEST_DATABASE_URL to a disposable PostgreSQL test database to run integration tests.
 pytest
 ruff format --check .
 ruff check .
@@ -226,9 +262,9 @@ The test suite covers API workflows, authentication, authorization, session expi
 ## Security and operational limitations
 
 - Token mode is retained only for compatibility and maps one shared token to ADMIN. Use identity mode for multi-user use.
-- The application audit chain is in the same SQLite file. A privileged database administrator or compromised host can bypass SQLite triggers; export audit records to separately controlled immutable storage for production operations.
+- The application audit chain is stored in the same database. A privileged SQLite administrator, PostgreSQL owner/superuser, or compromised host can bypass database triggers; export audit records to separately controlled immutable storage for production operations.
 - The browser console uses per-tab \`sessionStorage\`. Use HTTPS, a trusted reverse proxy, strict source review, and no third-party scripts. A future hardened internet-facing deployment should consider an HttpOnly cookie/BFF session design or a managed identity provider.
-- SQLite is appropriate for a controlled, single-node deployment. Multi-instance/high-write deployments should move to a separately managed transactional database and external audit-retention architecture after an explicit migration design.
+- SQLite is appropriate for controlled single-node use. PostgreSQL provides transactional multi-client persistence for shared investigation workspaces, but it does not by itself provide high availability, tenant isolation, case-level assignment rules, or external audit retention.
 - CIPHER does not yet implement institutional identity proofing, MFA/SSO, case-level tenancy or assignment isolation, evidence-binary preservation, forensic examination, or certified legal workflows.
 - No live production host, DNS, deployment credentials, external immutable storage, or institutional identity provider is configured by this repository alone.
 
@@ -242,4 +278,5 @@ Complete independent security testing, legal/privacy review, backup/restore veri
 - **API returns 403:** check the user's role; REVIEWER/AUDITOR roles are read-only.
 - **Audit verification returns 409:** stop writes, preserve the database and key, and investigate the chain. Do not rewrite the audit records.
 - **Migration fails:** preserve the original database and audit key. Invalid v1 custody history intentionally blocks startup.
+- **PostgreSQL connection fails:** check the DSN host/port, credentials, database grants, private-network reachability, and TLS settings. The service will not silently fall back to SQLite when a PostgreSQL DSN is configured.
 - **Browser cannot reach the service:** use the same origin as the API and ensure the container is bound to the intended local/reverse-proxy interface.
