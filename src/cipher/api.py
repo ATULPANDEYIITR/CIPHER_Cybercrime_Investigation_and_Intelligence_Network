@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
@@ -57,7 +56,11 @@ async def _lifespan(app: FastAPI):
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build an app instance; tests can pass isolated settings and database paths."""
     runtime = settings or Settings.from_env()
-    database = Database(runtime.database_path, runtime.audit_hmac_key)
+    database = Database(
+        runtime.database_path,
+        runtime.audit_hmac_key,
+        database_url=runtime.database_url,
+    )
     identity = IdentityStore(database, runtime.audit_hmac_key)
     legacy_auth = require_api_key(runtime.api_token, runtime.audit_hmac_key)
     app = FastAPI(
@@ -66,7 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Case registry, investigator access control, application audit, and "
             "digital-evidence custody metadata API. Evidence files are not stored."
         ),
-        version="0.5.0",
+        version="0.6.0",
         docs_url="/docs" if runtime.enable_docs else None,
         redoc_url=None,
         openapi_url="/openapi.json" if runtime.enable_docs else None,
@@ -179,7 +182,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=503, detail="Service security is not configured")
         try:
             database.ping()
-        except sqlite3.Error:
+        except Exception:
             logger.exception("Database health check failed")
             raise HTTPException(status_code=503, detail="Database is unavailable") from None
         return {"status": "ok"}
