@@ -35,3 +35,70 @@ jobs:
         run: ruff check .
       - name: Run tests
         run: pytest
+
+  container-smoke:
+    name: Docker build and identity-mode smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Build application image
+        run: docker build --pull -t cipher-investigation-network:ci .
+      - name: Start identity-mode container
+        run: |
+          AUDIT_KEY="$(openssl rand -hex 32)"
+          docker run -d \
+            --name cipher-smoke \
+            -p 127.0.0.1:8000:8000 \
+            -e CIPHER_AUTH_MODE=identity \
+            -e CIPHER_AUDIT_HMAC_KEY="$AUDIT_KEY" \
+            -e CIPHER_DATABASE_PATH=/app/data/cipher.db \
+            -e CIPHER_SESSION_TTL_MINUTES=30 \
+            cipher-investigation-network:ci
+
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8000/healthz >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail --silent --show-error http://127.0.0.1:8000/healthz
+      - name: Provision administrator and sign in
+        run: |
+          ADMIN_PASSWORD="$(openssl rand -hex 24)A!"
+          export ADMIN_PASSWORD
+          echo "::add-mask::$ADMIN_PASSWORD"
+          printf '%s\n%s\n' "$ADMIN_PASSWORD" "$ADMIN_PASSWORD" \
+            | docker exec -i cipher-smoke cipher-admin create-user \
+                --email admin@example.org \
+                --display-name "CI Administrator" \
+                --role ADMIN
+
+          LOGIN_JSON="$(python -c 'import json, os; print(json.dumps({"email": "admin@example.org", "password": os.environ["ADMIN_PASSWORD"]}))')"
+          TOKEN="$(curl --fail --silent --show-error \
+            -H "Content-Type: application/json" \
+            --data "$LOGIN_JSON" \
+            http://127.0.0.1:8000/api/v1/auth/login \
+            | python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+          echo "CIPHER_CI_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: Verify browser assets, authenticated case workflow, and audit history
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8000/assets/app.js >/dev/null
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CIPHER_CI_TOKEN" \
+            http://127.0.0.1:8000/api/v1/auth/me >/dev/null
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CIPHER_CI_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '{"reference":"CIPHER-CI-001","title":"Container smoke test case","incident_type":"TEST","priority":"NORMAL"}' \
+            http://127.0.0.1:8000/api/v1/cases >/dev/null
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CIPHER_CI_TOKEN" \
+            http://127.0.0.1:8000/api/v1/audit-events \
+            | python -c 'import json,sys; events=json.load(sys.stdin); assert any(event["action"] == "case.created" for event in events)'
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs cipher-smoke || true
+      - name: Remove smoke-test container
+        if: always()
+        run: docker rm -f cipher-smoke || true
