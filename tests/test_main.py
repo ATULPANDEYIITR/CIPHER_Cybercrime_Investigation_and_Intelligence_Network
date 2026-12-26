@@ -2,4 +2,4 @@ from cipher import __version__
 
 
 def test_package_version_is_defined() -> None:
-    assert __version__ == "0.5.0"
+    assert __version__ == "0.6.0"
