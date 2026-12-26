@@ -408,8 +408,7 @@ class IdentityStore:
 
     def is_login_limited(self, key_hash: str) -> bool:
         cutoff = utc_timestamp(datetime.now(UTC) - timedelta(minutes=LOGIN_WINDOW_MINUTES))
-        connection = self.database.connect()
-        try:
+        with self.database.transaction() as connection:
             connection.execute(
                 "DELETE FROM login_failures WHERE key_hash = ? AND attempted_at < ?",
                 (key_hash, cutoff),
@@ -420,8 +419,6 @@ class IdentityStore:
                 (key_hash, cutoff),
             ).fetchone()["count"]
             return count >= LOGIN_FAILURE_LIMIT
-        finally:
-            connection.close()
 
     def record_login_failure(self, key_hash: str) -> None:
         with self.database.transaction() as connection:
