@@ -163,7 +163,9 @@ def append_audit_event(
         "action": action,
         "resource_type": resource_type,
         "resource_id": resource_id,
-        "details_json": json.dumps(details or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+        "details_json": json.dumps(
+            details or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ),
         "occurred_at": utc_timestamp(),
         "previous_hash": previous["event_hash"] if previous else None,
     }

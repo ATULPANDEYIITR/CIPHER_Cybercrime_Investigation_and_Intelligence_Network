@@ -138,10 +138,13 @@ def test_roles_allow_investigator_writes_but_restrict_reviewer(identity_client) 
 
     login(client, "reviewer@example.test", "Reviewer-Password-2026!")
     assert client.get("/api/v1/cases").status_code == 200
-    assert client.post(
-        "/api/v1/cases",
-        json=case_payload("CIPHER-IDENTITY-002"),
-    ).status_code == 403
+    assert (
+        client.post(
+            "/api/v1/cases",
+            json=case_payload("CIPHER-IDENTITY-002"),
+        ).status_code
+        == 403
+    )
 
 
 def test_admin_disabling_user_revokes_existing_sessions(identity_client) -> None:
