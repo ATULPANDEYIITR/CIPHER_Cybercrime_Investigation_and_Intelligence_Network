@@ -23,6 +23,11 @@ SCRYPT_P = 1
 SCRYPT_DKLEN = 64
 LOGIN_FAILURE_LIMIT = 5
 LOGIN_WINDOW_MINUTES = 15
+DUMMY_PASSWORD_HASH = (
+    "scrypt$16384$8$1$1d2c3b4a5968778695a4b3c2d1e0f102$"
+    "0ae49802358a6e1c0545d72bd840fe03470cc65c695b7522945ccbdc70997c9a"
+    "c0a489ae8344708a1dcab509650bf8e8e6542b8f4ac52f0e54bcdc0ca1ff2dc0"
+)
 
 
 def utc_timestamp(value: datetime | None = None) -> str:

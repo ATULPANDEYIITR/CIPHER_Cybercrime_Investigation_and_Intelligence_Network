@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 
 import pytest
@@ -182,6 +183,45 @@ def test_last_active_admin_cannot_be_disabled(identity_client) -> None:
             actor_user_id=None,
             actor_label="maintenance-test",
         )
+
+
+def test_auditor_can_verify_audit_but_cannot_change_cases(identity_client) -> None:
+    client, _admin = identity_client
+    login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    created = client.post(
+        "/api/v1/users",
+        json={
+            "email": "auditor@example.test",
+            "display_name": "Internal Auditor",
+            "password": "Auditor-Password-2026!",
+            "role": "AUDITOR",
+        },
+    )
+    assert created.status_code == 201
+
+    login(client, "auditor@example.test", "Auditor-Password-2026!")
+    assert client.get("/api/v1/audit-events").status_code == 200
+    assert client.get("/api/v1/cases").status_code == 200
+    assert client.post(
+        "/api/v1/cases", json=case_payload("CIPHER-AUDITOR-001")
+    ).status_code == 403
+
+
+def test_expired_session_is_rejected(identity_client) -> None:
+    client, _admin = identity_client
+    login_result = login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    token = login_result["access_token"]
+
+    connection = client.app.state.database.connect()
+    try:
+        connection.execute(
+            "UPDATE sessions SET expires_at = ? WHERE token_hash = ?",
+            ("2000-01-01T00:00:00Z", hashlib.sha256(token.encode()).hexdigest()),
+        )
+    finally:
+        connection.close()
+
+    assert client.get("/api/v1/auth/me").status_code == 401
 
 
 def test_login_failures_are_throttled(identity_client) -> None:

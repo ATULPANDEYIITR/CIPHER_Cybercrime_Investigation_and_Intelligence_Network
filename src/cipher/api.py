@@ -16,7 +16,13 @@ from fastapi.staticfiles import StaticFiles
 from .config import Settings
 from .database import Database
 from .errors import Conflict, IntegrityFailure, NotFound
-from .identity import IdentityStore, Principal, login_attempt_key, verify_password
+from .identity import (
+    DUMMY_PASSWORD_HASH,
+    IdentityStore,
+    Principal,
+    login_attempt_key,
+    verify_password,
+)
 from .queries import initialize_search_indexes, search_cases, search_evidence
 from .schemas import (
     AuditEventResponse,
@@ -193,11 +199,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 headers={"Retry-After": "900"},
             )
         user = identity.get_user_by_email(payload.email)
-        if (
-            user is None
-            or not user["is_active"]
-            or not verify_password(payload.password, user["password_hash"])
-        ):
+        stored_hash = user["password_hash"] if user is not None else DUMMY_PASSWORD_HASH
+        password_valid = verify_password(payload.password, stored_hash)
+        if user is None or not user["is_active"] or not password_valid:
             identity.record_login_failure(attempt_key)
             raise HTTPException(
                 status_code=401,
