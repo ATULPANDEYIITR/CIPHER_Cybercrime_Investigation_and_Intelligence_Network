@@ -13,6 +13,22 @@ jobs:
   quality:
     name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    env:
+      CIPHER_TEST_DATABASE_URL: postgresql://cipher:cipher-ci-password@localhost:5432/cipher_test
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: cipher
+          POSTGRES_PASSWORD: cipher-ci-password
+          POSTGRES_DB: cipher_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cipher -d cipher_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     strategy:
       fail-fast: false
       matrix:
