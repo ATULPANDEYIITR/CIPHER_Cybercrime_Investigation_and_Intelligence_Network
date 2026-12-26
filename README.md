@@ -7,7 +7,9 @@ CIPHER is an API-first registry for cybercrime investigation cases, digital-evid
 ## Features
 
 - Create, list, retrieve, and update case records.
+- Filter cases by status and priority, or search references and descriptive fields using bounded free text.
 - Register evidence metadata against a case, including the file's SHA-256 digest and byte count.
+- Search evidence metadata by reference, SHA-256 digest, or bounded free text.
 - Bind a canonical evidence-record fingerprint into every HMAC-signed custody event and detect evidence-metadata changes during chain verification.
 - Hash local files with the streaming `cipher-hash` command without uploading them.
 - Record initial collection and sequential custodian transfers.
@@ -15,7 +17,7 @@ CIPHER is an API-first registry for cybercrime investigation cases, digital-evid
 - Enforce append-only evidence metadata and custody events in SQLite, with transaction-based writes.
 - Upgrade existing schema v1 databases to v2 only after validating the legacy custody chain and collection metadata.
 - Require a bearer token for all API routes; missing, short, or reused secrets fail closed.
-- Validate inputs, reject unknown fields, bound pagination, and emit basic security headers.
+- Validate inputs, reject unknown fields, bound pagination and search terms, and emit basic security headers.
 - Provide GitHub Actions quality checks and a non-root, read-only Docker deployment profile.
 
 ## Requirements
@@ -70,19 +72,40 @@ The API and HMAC secrets must be different. Every `/api/v1` route requires `Auth
 
 ## API overview
 
-All request bodies reject unexpected fields. Case and evidence lists support `limit` (1-100) and `offset` (0 or greater).
+All request bodies reject unexpected fields. Case and evidence lists support `limit` (1-100) and `offset` (0 or greater). Case listing also accepts `status`, `priority`, and `q` (1-120 characters). Evidence listing accepts `reference`, `sha256_digest` (exactly 64 hexadecimal characters), and `q` (1-120 characters). Search treats `%`, `_`, and `!` as literal input, not SQL wildcard syntax. Optional filters can be combined; existing list response shapes are unchanged.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `GET` | `/healthz` | Service readiness. |
 | `POST` | `/api/v1/cases` | Create a case. |
-| `GET` | `/api/v1/cases` | List cases. |
+| `GET` | `/api/v1/cases` | List, filter, and search cases. |
 | `GET` | `/api/v1/cases/{case_id}` | Retrieve a case. |
 | `PATCH` | `/api/v1/cases/{case_id}` | Update case details, status, or priority. |
 | `POST` | `/api/v1/cases/{case_id}/evidence` | Register evidence metadata and initial custody. |
-| `GET` | `/api/v1/cases/{case_id}/evidence` | List evidence metadata for a case. |
+| `GET` | `/api/v1/cases/{case_id}/evidence` | List, filter, and search evidence metadata for a case. |
 | `POST` | `/api/v1/evidence/{evidence_id}/custody-transfers` | Record a custody transfer. |
 | `GET` | `/api/v1/evidence/{evidence_id}/custody-chain` | Read and verify the custody chain. |
+
+### Filtering examples
+
+Find active high-priority cases whose metadata contains the phrase `account access`:
+
+```bash
+curl -G http://127.0.0.1:8000/api/v1/cases \
+  -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode "status=UNDER_REVIEW" \
+  --data-urlencode "priority=HIGH" \
+  --data-urlencode "q=account access"
+```
+
+Find an evidence record using its exact SHA-256 digest and a text term:
+
+```bash
+curl -G "http://127.0.0.1:8000/api/v1/cases/<CASE_ID>/evidence" \
+  -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode "sha256_digest=<64_HEX_CHAR_SHA256>" \
+  --data-urlencode "q=network capture"
+```
 
 ### Example workflow
 
@@ -122,9 +145,11 @@ API client -- bearer token --> FastAPI + Pydantic validation
                           metadata      custody events
                               |         |
                               +---- append-only event table
+
+Case/evidence search --> parameterized query layer --> indexed SQLite filters
 ```
 
-The package is in `src/cipher/`: `api.py` defines routes, `schemas.py` validates data, `database.py` manages SQLite transactions and custody history, `security.py` handles authentication and HMACs, `hashfile.py` hashes local files, and `config.py` reads settings.
+The package is in `src/cipher/`: `api.py` defines routes, `schemas.py` validates data, `database.py` manages SQLite transactions and custody history, `queries.py` implements indexed, parameterized discovery filters, `security.py` handles authentication and HMACs, `hashfile.py` hashes local files, and `config.py` reads settings.
 
 ## Tests and quality checks
 
@@ -136,7 +161,7 @@ ruff check .
 python -m compileall -q src tests
 ```
 
-Tests use temporary SQLite databases and cover case workflows, authentication, validation, evidence registration, custody transfers, append-only enforcement, HMAC tamper detection, and file hashing.
+Tests use temporary SQLite databases and cover case workflows, authentication, validation, evidence registration, custody transfers, append-only enforcement, HMAC tamper detection, file hashing, and case/evidence search filters.
 
 ## Docker deployment
 
@@ -164,7 +189,7 @@ New databases are created with schema v2. Existing schema v1 databases are upgra
 
 **Historical limitation:** v1 HMAC signatures did not include evidence metadata. During migration, CIPHER fingerprints the metadata as it exists at upgrade time and binds it to the new v2 event chain. This protects metadata from undetected changes after migration, but it cannot prove that the v1 metadata was never altered before the upgrade. Record this limitation in the investigation's migration record.
 
-After a successful upgrade, read each evidence custody chain and confirm chain_valid is true before resuming normal operations.
+After a successful upgrade, read each evidence custody chain and confirm `chain_valid` is true before resuming normal operations.
 
 ## Troubleshooting
 

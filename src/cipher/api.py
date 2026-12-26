@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from .config import Settings
 from .database import Database
 from .errors import Conflict, IntegrityFailure, NotFound
+from .queries import initialize_search_indexes, search_cases, search_evidence
 from .schemas import (
     CaseCreate,
     CaseResponse,
@@ -32,6 +33,7 @@ logger = logging.getLogger("cipher")
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     app.state.database.initialize()
+    initialize_search_indexes(app.state.database)
     yield
 
 
@@ -45,7 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Case registry and digital-evidence custody metadata API. "
             "Evidence files are not stored."
         ),
-        version="0.3.0",
+        version="0.4.0",
         docs_url="/docs" if runtime.enable_docs else None,
         redoc_url=None,
         openapi_url="/openapi.json" if runtime.enable_docs else None,
@@ -108,8 +110,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def list_cases(
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
+        case_status: Annotated[
+            Literal["OPEN", "UNDER_REVIEW", "CLOSED"] | None, Query(alias="status")
+        ] = None,
+        priority: Literal["LOW", "NORMAL", "HIGH", "CRITICAL"] | None = None,
+        q: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     ):
-        return database.list_cases(limit, offset)
+        return search_cases(
+            database,
+            limit,
+            offset,
+            status=case_status,
+            priority=priority,
+            q=q,
+        )
 
     @router.get("/cases/{case_id}", response_model=CaseResponse)
     def get_case(case_id: str):
@@ -133,8 +147,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         case_id: str,
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
+        q: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+        reference: Annotated[str | None, Query(min_length=3, max_length=64)] = None,
+        sha256_digest: Annotated[
+            str | None, Query(pattern=r"^[A-Fa-f0-9]{64}$")
+        ] = None,
     ):
-        return database.list_evidence(case_id, limit, offset)
+        return search_evidence(
+            database,
+            case_id,
+            limit,
+            offset,
+            q=q,
+            reference=reference,
+            sha256_digest=sha256_digest,
+        )
 
     @router.post(
         "/evidence/{evidence_id}/custody-transfers",

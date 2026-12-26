@@ -2,6 +2,20 @@
 
 All notable project changes are recorded here.
 
+## 0.4.0 - 2026-12-26
+
+### Added
+
+- Case discovery filters for status, priority, and bounded free-text search across case reference and descriptive fields.
+- Evidence discovery filters for reference, SHA-256 digest, and bounded free-text search across evidence metadata.
+- Parameterized SQL query helpers with literal wildcard escaping, stable pagination, and additive SQLite indexes for common exact filters.
+- API regression tests for combined filters, wildcard escaping, invalid filters, and missing cases.
+
+### Changed
+
+- Case and evidence list response shapes remain unchanged; all discovery filters are optional and backward-compatible.
+- Application and package version advanced to 0.4.0.
+
 ## 0.3.0 - 2026-12-23
 
 ### Added
