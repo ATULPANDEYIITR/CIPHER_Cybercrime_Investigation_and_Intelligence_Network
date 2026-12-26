@@ -57,7 +57,7 @@ def search_cases(
         pattern = _literal_contains(q)
         conditions.append(
             "(reference LIKE ? ESCAPE '!' OR title LIKE ? ESCAPE '!' "
-            "OR incident_type LIKE ? ESCAPE '!' OR summary LIKE '!')"
+            "OR incident_type LIKE ? ESCAPE '!' OR summary LIKE ? ESCAPE '!')"
         )
         parameters.extend([pattern] * 4)
 
