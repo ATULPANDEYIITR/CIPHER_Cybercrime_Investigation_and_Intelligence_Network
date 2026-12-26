@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>CIPHER | Investigation Workspace</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="CIPHER home">
+      <span class="brand-mark">C</span>
+      <span><strong>CIPHER</strong><small>INVESTIGATION NETWORK</small></span>
+    </a>
+    <div id="account-area" class="account-area" hidden>
+      <span id="account-label" class="account-label"></span>
+      <button id="logout-button" class="button button-quiet" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section id="login-panel" class="login-layout">
+      <div class="intro">
+        <p class="eyebrow">SECURE INVESTIGATION WORKSPACE</p>
+        <h1>Bring evidence.<br><span>Keep the record.</span></h1>
+        <p class="intro-copy">A controlled workspace for cybercrime case metadata, evidence registration, custody events, and accountable investigator access.</p>
+        <div class="intro-foot"><span class="pulse"></span> Identity-based access · HMAC-linked records · Auditable actions</div>
+      </div>
+      <form id="login-form" class="panel login-card">
+        <p class="eyebrow">ACCOUNT ACCESS</p>
+        <h2>Sign in to CIPHER</h2>
+        <label for="login-email">Work email</label>
+        <input id="login-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+        <label for="login-password">Password</label>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        <button class="button button-primary button-full" type="submit">Sign in securely</button>
+        <p id="login-error" class="form-message" role="alert"></p>
+        <p class="muted-note">Accounts are provisioned by a CIPHER administrator. Public self-registration is disabled.</p>
+      </form>
+    </section>
+
+    <section id="workspace" hidden>
+      <div class="workspace-heading">
+        <div><p class="eyebrow">INVESTIGATION OPERATIONS</p><h1>Case workspace</h1></div>
+        <div class="status-pill"><span class="pulse"></span> API connected</div>
+      </div>
+      <div class="metric-grid">
+        <article class="metric-card"><span>Visible cases</span><strong id="metric-cases">0</strong><small>Current filter results</small></article>
+        <article class="metric-card"><span>Selected case evidence</span><strong id="metric-evidence">0</strong><small>Registered metadata records</small></article>
+        <article class="metric-card"><span>Access role</span><strong id="metric-role">-</strong><small id="metric-identity">Signed-in account</small></article>
+      </div>
+
+      <div class="main-grid">
+        <section class="panel case-panel">
+          <div class="section-heading"><div><p class="eyebrow">CASE REGISTER</p><h2>Investigations</h2></div><button id="refresh-cases" class="button button-quiet" type="button">Refresh</button></div>
+          <form id="case-search" class="filter-grid">
+            <input id="filter-q" type="search" maxlength="120" placeholder="Search reference, title or summary" aria-label="Search cases">
+            <select id="filter-status" aria-label="Filter by status">
+              <option value="">All statuses</option><option>OPEN</option><option>UNDER_REVIEW</option><option>CLOSED</option>
+            </select>
+            <select id="filter-priority" aria-label="Filter by priority">
+              <option value="">All priorities</option><option>LOW</option><option>NORMAL</option><option>HIGH</option><option>CRITICAL</option>
+            </select>
+            <button class="button button-secondary" type="submit">Apply</button>
+          </form>
+          <div id="case-list" class="case-list"><p class="empty-state">Sign in to load investigations.</p></div>
+          <form id="case-form" class="form-block" hidden>
+            <div class="section-heading"><h3>Register a case</h3><span class="tag">New record</span></div>
+            <div class="field-grid">
+              <label>Case reference<input name="reference" required minlength="3" maxlength="64" placeholder="CIPHER-2026-001"></label>
+              <label>Priority<select name="priority"><option>NORMAL</option><option>LOW</option><option>HIGH</option><option>CRITICAL</option></select></label>
+              <label class="span-two">Case title<input name="title" required minlength="3" maxlength="160"></label>
+              <label>Incident type<input name="incident_type" required minlength="3" maxlength="80" placeholder="ACCOUNT_COMPROMISE"></label>
+              <label class="span-two">Summary<textarea name="summary" rows="2" maxlength="4000"></textarea></label>
+            </div>
+            <button class="button button-primary" type="submit">Create case</button>
+          </form>
+        </section>
+
+        <section id="case-detail" class="panel detail-panel">
+          <div class="empty-detail"><span class="empty-symbol">⌕</span><h2>Select an investigation</h2><p>Choose a case to review its registered evidence and custody history.</p></div>
+          <div id="selected-case-content" hidden>
+            <div class="section-heading"><div><p class="eyebrow">SELECTED INVESTIGATION</p><h2 id="selected-case-title"></h2><p id="selected-case-reference" class="muted-note"></p></div><span id="selected-case-status" class="tag"></span></div>
+            <div id="case-description" class="case-description"></div>
+            <div class="section-heading evidence-heading"><div><p class="eyebrow">EVIDENCE REGISTER</p><h3>Evidence metadata</h3></div><span id="evidence-count" class="tag">0 records</span></div>
+            <div id="evidence-list" class="evidence-list"><p class="empty-state">No evidence has been registered.</p></div>
+            <form id="evidence-form" class="form-block" hidden>
+              <h3>Register evidence metadata</h3>
+              <div class="field-grid">
+                <label>Evidence reference<input name="reference" required minlength="3" maxlength="64" placeholder="EVIDENCE-001"></label>
+                <label>Media type<input name="media_type" required maxlength="127" value="application/octet-stream"></label>
+                <label class="span-two">Description<input name="description" required minlength="3" maxlength="1000"></label>
+                <label>Initial custodian<input name="initial_custodian" required minlength="2" maxlength="120"></label>
+                <label>Acquisition time<input name="acquired_at" type="datetime-local" required></label>
+                <label>SHA-256 digest<input name="sha256_digest" required pattern="[A-Fa-f0-9]{64}" maxlength="64"></label>
+                <label>File size (bytes)<input name="size_bytes" type="number" min="0" step="1" required></label>
+              </div>
+              <p class="hint">CIPHER stores the digest and metadata only. It does not upload or retain the evidence file.</p>
+              <button class="button button-primary" type="submit">Register evidence</button>
+            </form>
+            <section id="custody-section" class="custody-section" hidden>
+              <div class="section-heading"><div><p class="eyebrow">CHAIN OF CUSTODY</p><h3 id="custody-title">Custody history</h3></div><span id="chain-validity" class="tag"></span></div>
+              <div id="custody-events" class="timeline"></div>
+              <form id="transfer-form" class="transfer-form" hidden>
+                <h3>Record custodian transfer</h3>
+                <div class="field-grid">
+                  <label>Current custodian<input name="from_custodian" readonly required></label>
+                  <label>New custodian<input name="to_custodian" minlength="2" maxlength="120" required></label>
+                  <label class="span-two">Handover note<input name="note" maxlength="2000"></label>
+                </div>
+                <button class="button button-primary" type="submit">Record transfer</button>
+              </form>
+            </section>
+          </div>
+        </section>
+      </div>
+
+      <section id="admin-section" class="panel admin-panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow">ACCESS GOVERNANCE</p><h2>Investigator accounts</h2></div><button id="load-users" class="button button-quiet" type="button">Refresh users</button></div>
+        <div id="user-list" class="user-list"></div>
+        <form id="user-form" class="form-block">
+          <h3>Create an account</h3>
+          <div class="field-grid">
+            <label>Email<input name="email" type="email" maxlength="254" required></label>
+            <label>Display name<input name="display_name" minlength="2" maxlength="120" required></label>
+            <label>Initial password<input name="password" type="password" minlength="12" maxlength="128" required autocomplete="new-password"></label>
+            <label>Role<select name="role"><option>INVESTIGATOR</option><option>REVIEWER</option><option>AUDITOR</option><option>ADMIN</option></select></label>
+          </div>
+          <button class="button button-primary" type="submit">Create investigator account</button>
+        </form>
+      </section>
+
+      <section id="audit-section" class="panel audit-panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow">INTEGRITY MONITORING</p><h2>Application audit trail</h2></div><button id="load-audit" class="button button-quiet" type="button">Verify and load</button></div>
+        <p class="hint">The application verifies the complete HMAC-linked audit sequence before showing the requested page.</p>
+        <div id="audit-list" class="audit-list"><p class="empty-state">Load the audit trail to verify its integrity.</p></div>
+      </section>
+
+      <div id="app-message" class="app-message" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+  <footer class="footer"><span>CIPHER v0.5.0</span><span>Metadata registry · Not a certified forensic system</span></footer>
+</body>
+</html>

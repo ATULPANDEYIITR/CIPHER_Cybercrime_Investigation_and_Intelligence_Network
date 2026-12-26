@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cipher.database import Database
+from cipher.database import Database, SCHEMA
 from cipher.errors import IntegrityFailure
 from cipher.security import LEGACY_EVENT_HASH_FIELDS, legacy_custody_event_hash
 
@@ -167,7 +167,7 @@ def test_v1_migration_binds_evidence_metadata_and_preserves_valid_chain(tmp_path
         connection.close()
 
     chain = database.get_custody_chain(EVIDENCE_ID)
-    assert schema_version == 2
+    assert schema_version == 3
     assert "evidence_fingerprint" in columns
     assert chain["chain_valid"] is True
     assert chain["current_custodian"] == "Forensic Lab"
@@ -217,3 +217,28 @@ def test_v1_migration_refuses_collection_metadata_mismatch(tmp_path: Path) -> No
     finally:
         connection.close()
     assert schema_version == 1
+
+
+
+def test_v2_migration_adds_identity_schema(tmp_path: Path) -> None:
+    path = tmp_path / "schema-v2.db"
+    connection = sqlite3.connect(path)
+    connection.executescript(SCHEMA)
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+    connection.close()
+
+    Database(str(path), AUDIT_KEY).initialize()
+
+    connection = sqlite3.connect(path)
+    try:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    finally:
+        connection.close()
+    assert version == 3
+    assert {"users", "sessions", "audit_events", "login_failures"}.issubset(tables)

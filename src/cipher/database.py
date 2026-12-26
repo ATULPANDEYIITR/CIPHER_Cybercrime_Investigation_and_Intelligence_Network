@@ -12,6 +12,7 @@ from typing import Any
 from uuid import uuid4
 
 from .errors import Conflict, IntegrityFailure, NotFound
+from .identity import append_audit_event
 from .security import (
     EVENT_HASH_FIELDS,
     custody_event_hash,
@@ -19,7 +20,7 @@ from .security import (
     legacy_custody_event_hash,
 )
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS cases (
     id TEXT PRIMARY KEY,
@@ -124,10 +125,16 @@ class Database:
                 raise RuntimeError(
                     f"Database schema version {version} is newer than supported {SCHEMA_VERSION}"
                 )
-            if version == 1:
-                self._migrate_v1_to_v2(connection)
-            else:
+            if version == 0:
                 connection.executescript(SCHEMA)
+                version = 2
+            elif version == 1:
+                self._migrate_v1_to_v2(connection)
+                version = 2
+            if version == 2:
+                connection.executescript(IDENTITY_SCHEMA)
+            elif version != SCHEMA_VERSION:
+                raise RuntimeError(f"Unsupported database schema version: {version}")
             database_path.chmod(0o600)
         finally:
             connection.close()
@@ -260,7 +267,7 @@ class Database:
                     SELECT RAISE(ABORT, 'custody events are append-only');
                 END"""
             )
-            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            connection.execute("PRAGMA user_version = 2")
             connection.commit()
         except Exception:
             connection.rollback()
@@ -298,7 +305,13 @@ class Database:
         finally:
             connection.close()
 
-    def create_case(self, data: dict[str, Any]) -> dict[str, Any]:
+    def create_case(
+        self,
+        data: dict[str, Any],
+        *,
+        actor_user_id: str | None = None,
+        actor_label: str = "service-token",
+    ) -> dict[str, Any]:
         case_id = str(uuid4())
         now = utc_now()
         try:
@@ -320,6 +333,16 @@ class Database:
                     ),
                 )
                 row = connection.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
+                append_audit_event(
+                    connection,
+                    self.audit_hmac_key,
+                    actor_user_id=actor_user_id,
+                    actor_label=actor_label,
+                    action="case.created",
+                    resource_type="case",
+                    resource_id=case_id,
+                    details={"reference": data["reference"]},
+                )
                 return dict(row)
         except sqlite3.IntegrityError as exc:
             raise Conflict("A case with this reference already exists") from exc
@@ -334,7 +357,14 @@ class Database:
         finally:
             connection.close()
 
-    def update_case(self, case_id: str, changes: dict[str, Any]) -> dict[str, Any]:
+    def update_case(
+        self,
+        case_id: str,
+        changes: dict[str, Any],
+        *,
+        actor_user_id: str | None = None,
+        actor_label: str = "service-token",
+    ) -> dict[str, Any]:
         if not changes:
             return self.get_case(case_id)
         allowed = {"title", "incident_type", "summary", "priority", "status"}
@@ -349,6 +379,16 @@ class Database:
             if cursor.rowcount == 0:
                 raise NotFound("Case not found")
             row = connection.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
+            append_audit_event(
+                connection,
+                self.audit_hmac_key,
+                actor_user_id=actor_user_id,
+                actor_label=actor_label,
+                action="case.updated",
+                resource_type="case",
+                resource_id=case_id,
+                details={"changed_fields": sorted(changes.keys())},
+            )
             return dict(row)
 
     def list_evidence(self, case_id: str, limit: int, offset: int) -> list[dict[str, Any]]:
@@ -396,7 +436,14 @@ class Database:
         event["event_hash"] = custody_event_hash(event, self.audit_hmac_key)
         return event
 
-    def create_evidence(self, case_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    def create_evidence(
+        self,
+        case_id: str,
+        data: dict[str, Any],
+        *,
+        actor_user_id: str | None = None,
+        actor_label: str = "service-token",
+    ) -> dict[str, Any]:
         evidence_id = str(uuid4())
         now = utc_now()
         acquired_at = _datetime_text(data["acquired_at"])
@@ -444,6 +491,20 @@ class Database:
                     evidence_fingerprint=fingerprint,
                 )
                 self._insert_event(connection, event)
+                append_audit_event(
+                    connection,
+                    self.audit_hmac_key,
+                    actor_user_id=actor_user_id,
+                    actor_label=actor_label,
+                    action="evidence.registered",
+                    resource_type="evidence",
+                    resource_id=evidence_id,
+                    details={
+                        "reference": data["reference"],
+                        "sha256_digest": data["sha256_digest"],
+                        "size_bytes": data["size_bytes"],
+                    },
+                )
                 return evidence_record
         except sqlite3.IntegrityError as exc:
             raise Conflict("An evidence record with this reference already exists") from exc
@@ -493,7 +554,14 @@ class Database:
             previous_hash = event["event_hash"]
         return bool(rows), current_custodian
 
-    def add_custody_transfer(self, evidence_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    def add_custody_transfer(
+        self,
+        evidence_id: str,
+        data: dict[str, Any],
+        *,
+        actor_user_id: str | None = None,
+        actor_label: str = "service-token",
+    ) -> dict[str, Any]:
         occurred_at = _datetime_text(data["occurred_at"]) if data["occurred_at"] else utc_now()
         try:
             with self.transaction() as connection:
@@ -530,6 +598,20 @@ class Database:
                     evidence_fingerprint=fingerprint,
                 )
                 self._insert_event(connection, event)
+                append_audit_event(
+                    connection,
+                    self.audit_hmac_key,
+                    actor_user_id=actor_user_id,
+                    actor_label=actor_label,
+                    action="custody.transferred",
+                    resource_type="evidence",
+                    resource_id=evidence_id,
+                    details={
+                        "sequence_no": event["sequence_no"],
+                        "from_custodian": event["from_custodian"],
+                        "to_custodian": event["to_custodian"],
+                    },
+                )
                 return event
         except sqlite3.IntegrityError as exc:
             raise Conflict("Custody event could not be recorded") from exc
@@ -556,3 +638,57 @@ class Database:
             }
         finally:
             connection.close()
+
+
+IDENTITY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    display_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('ADMIN', 'INVESTIGATOR', 'REVIEWER', 'AUDITOR')),
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_users_role_active ON users(role, is_active);
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    token_hash TEXT NOT NULL UNIQUE,
+    issued_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user_active ON sessions(user_id, revoked_at, expires_at);
+CREATE TABLE IF NOT EXISTS audit_events (
+    sequence_no INTEGER PRIMARY KEY CHECK (sequence_no >= 1),
+    actor_user_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+    actor_label TEXT NOT NULL,
+    action TEXT NOT NULL,
+    resource_type TEXT NOT NULL,
+    resource_id TEXT,
+    details_json TEXT NOT NULL DEFAULT '{}',
+    occurred_at TEXT NOT NULL,
+    previous_hash TEXT,
+    event_hash TEXT NOT NULL UNIQUE
+);
+CREATE TRIGGER IF NOT EXISTS audit_events_no_update
+BEFORE UPDATE ON audit_events
+BEGIN
+    SELECT RAISE(ABORT, 'application audit events are append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
+BEFORE DELETE ON audit_events
+BEGIN
+    SELECT RAISE(ABORT, 'application audit events are append-only');
+END;
+CREATE TABLE IF NOT EXISTS login_failures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key_hash TEXT NOT NULL,
+    attempted_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_failures_key_time
+    ON login_failures(key_hash, attempted_at DESC);
+PRAGMA user_version = 3;
+"""

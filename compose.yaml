@@ -7,7 +7,9 @@ services:
     restart: unless-stopped
     environment:
       CIPHER_DATABASE_PATH: /app/data/cipher.db
-      CIPHER_API_TOKEN: ${CIPHER_API_TOKEN:?Set CIPHER_API_TOKEN in .env}
+      CIPHER_API_TOKEN: ${CIPHER_API_TOKEN:-}
+      CIPHER_AUTH_MODE: ${CIPHER_AUTH_MODE:-identity}
+      CIPHER_SESSION_TTL_MINUTES: ${CIPHER_SESSION_TTL_MINUTES:-720}
       CIPHER_AUDIT_HMAC_KEY: ${CIPHER_AUDIT_HMAC_KEY:?Set CIPHER_AUDIT_HMAC_KEY in .env}
       CIPHER_ENABLE_DOCS: ${CIPHER_ENABLE_DOCS:-false}
     ports:

@@ -144,3 +144,67 @@ class CustodyChainResponse(StrictModel):
     chain_valid: bool
     current_custodian: str | None
     events: list[CustodyEventResponse]
+
+
+
+class LoginRequest(StrictModel):
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        from .identity import normalize_email
+
+        return normalize_email(value)
+
+
+class UserCreate(StrictModel):
+    email: str = Field(min_length=5, max_length=254)
+    display_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=12, max_length=128)
+    role: Literal["ADMIN", "INVESTIGATOR", "REVIEWER", "AUDITOR"] = "INVESTIGATOR"
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        from .identity import normalize_email
+
+        return normalize_email(value)
+
+
+class UserUpdate(StrictModel):
+    display_name: str | None = Field(default=None, min_length=2, max_length=120)
+    password: str | None = Field(default=None, min_length=12, max_length=128)
+    role: Literal["ADMIN", "INVESTIGATOR", "REVIEWER", "AUDITOR"] | None = None
+    is_active: bool | None = None
+
+
+class UserResponse(StrictModel):
+    id: str
+    email: str
+    display_name: str
+    role: str
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class LoginResponse(StrictModel):
+    access_token: str
+    token_type: Literal["Bearer"] = "Bearer"
+    expires_at: datetime
+    user: UserResponse
+
+
+class AuditEventResponse(StrictModel):
+    sequence_no: int
+    actor_user_id: str | None
+    actor_label: str
+    action: str
+    resource_type: str
+    resource_id: str | None
+    details: dict[str, object]
+    occurred_at: datetime
+    previous_hash: str | None
+    event_hash: str
